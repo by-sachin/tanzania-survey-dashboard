@@ -785,6 +785,21 @@
             <span id="latest-release-badge" class="pill pill-neutral">Checking...</span>
           </div>
 
+          <div id="gh-release-panel" class="hidden">
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div class="small muted" style="line-height:1.5;">
+                This dashboard runs on GitHub Pages with Google Drive storage. APK builds are hosted on
+                <strong>GitHub Releases</strong> (free, up to 2 GB per file, direct HTTPS download for field phones).
+                Upload a new <code>.apk</code> release on GitHub and it will appear below automatically.
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                <a class="btn btn-primary" href="https://github.com/by-sachin/tanzania-survey-dashboard/releases/new" target="_blank" rel="noopener">Upload New APK on GitHub Releases</a>
+                <button id="gh-refresh-releases" type="button" class="btn btn-outline">Refresh Releases</button>
+                <a class="btn btn-ghost btn-sm" href="https://github.com/by-sachin/tanzania-survey-dashboard/releases" target="_blank" rel="noopener">Manage Releases</a>
+              </div>
+            </div>
+          </div>
+
           <form id="release-upload-form">
             <label id="rel-dropzone" for="rel-file" class="dropzone">
               <span class="dropzone-icon">
@@ -891,6 +906,6 @@
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="charts.js"></script>
   <script src="map.js?v=20261227b"></script>
-  <script src="app.js?v=20261228d"></script>
+  <script src="app.js?v=20261228e"></script>
 </body>
 </html>

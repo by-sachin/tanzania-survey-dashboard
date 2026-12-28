@@ -2377,10 +2377,16 @@ async function loadAppUpdates() {
   const latestBadge = document.getElementById('latest-release-badge');
   const tbody = document.querySelector('#releases-table tbody');
   const countEl = document.getElementById('releases-count');
+  const ghPanel = document.getElementById('gh-release-panel');
+  const uploadForm = document.getElementById('release-upload-form');
+
+  const cloudMode = isAppsScriptMode();
+  if (ghPanel) ghPanel.classList.toggle('hidden', !cloudMode);
+  if (uploadForm) uploadForm.classList.toggle('hidden', cloudMode);
 
   try {
     let releases = [];
-    if (isAppsScriptMode()) {
+    if (cloudMode) {
       const ghRes = await fetch('https://api.github.com/repos/by-sachin/tanzania-survey-dashboard/releases', { cache: 'no-store' });
       if (ghRes.ok) {
         const ghList = await ghRes.json();
@@ -2506,10 +2512,15 @@ relDropzone?.addEventListener('drop', (e) => {
   }
 });
 
+document.getElementById('gh-refresh-releases')?.addEventListener('click', async () => {
+  await loadAppUpdates();
+  toast('Releases refreshed from GitHub.');
+});
+
 document.getElementById('release-upload-form')?.addEventListener('submit', (e) => {
   e.preventDefault();
   if (isAppsScriptMode()) {
-    toast('Direct 30 MB APK upload is not supported by Google Apps Script Web Apps. Upload your APK to GitHub Releases (up to 2 GB, direct HTTPS download) or use the local backend server.', true);
+    window.open('https://github.com/by-sachin/tanzania-survey-dashboard/releases/new', '_blank', 'noopener');
     return;
   }
   const file = relFileInput.files[0];
