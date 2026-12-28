@@ -2222,19 +2222,258 @@ async function openEditSurveyModal(s, reopenDetail = false) {
   });
 }
 
-async function downloadExport(format) {
-  const qs = buildSurveyQuery();
-  qs.set('format', format);
-  qs.set('token', state.token);
-  const url = apiUrl(`/api/surveys/export?${qs.toString()}`);
+function csvCell(v) {
+  const s = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v);
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function xmlEscape(v) {
+  const s = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v);
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+}
+
+function buildExportTable(surveys) {
+  const answerKeys = new Set();
+  for (const s of surveys) {
+    const ans = s.answers && typeof s.answers === 'object' ? s.answers : {};
+    Object.keys(ans).forEach((k) => answerKeys.add(k));
+  }
+  const sortedAnsKeys = Array.from(answerKeys).sort();
+  const headers = [
+    'Survey ID', 'Borehole ID', 'Survey Type', 'Surveyor', 'Region', 'District', 'Local Council',
+    'Latitude', 'Longitude', 'GPS Accuracy (m)', 'Distance (m)',
+    'Sync Status', 'Approval Status', 'Submitted At', 'Photo Count', 'Photo Links',
+    ...sortedAnsKeys,
+  ];
+  const rows = surveys.map((s) => {
+    const ans = s.answers && typeof s.answers === 'object' ? s.answers : {};
+    const photoLinks = Array.isArray(s.photos)
+      ? s.photos.map((p) => p.url || p.onedrivePath || '').filter(Boolean).join('\n')
+      : '';
+    return [
+      s.surveyId || '',
+      s.boreholeId || '',
+      s.surveyType || '',
+      s.surveyorName || '',
+      s.province || '',
+      s.district || '',
+      s.municipality || '',
+      s.latitude ?? '',
+      s.longitude ?? '',
+      s.gpsAccuracy ?? '',
+      s.distanceMeters ?? '',
+      s.syncStatus || '',
+      s.approvalStatus || 'pending',
+      s.submittedAt || '',
+      s.photoCount ?? (Array.isArray(s.photos) ? s.photos.length : 0),
+      photoLinks,
+      ...sortedAnsKeys.map((k) => {
+        const val = ans[k];
+        if (val === null || val === undefined) return '';
+        return Array.isArray(val) ? val.join(', ') : String(val);
+      }),
+    ];
+  });
+  return { headers, rows };
+}
+
+function triggerClientExportDownload(surveys, format, typeFilter, surveyorLabel) {
+  const { headers, rows } = buildExportTable(surveys);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const typeSlug = (typeFilter || 'all').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const survSlug = (surveyorLabel || 'all_surveyors').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'all';
+  const isExcel = format === 'excel' || format === 'xls' || format === 'xlsx';
+
+  let blob;
+  let filename;
+  if (isExcel) {
+    const sheetName = xmlEscape(typeFilter ? `${typeFilter} Surveys` : 'All Surveys').slice(0, 31);
+    const headerRow = `<Row>${headers.map((h) => `<Cell ss:StyleID="hdr"><Data ss:Type="String">${xmlEscape(h)}</Data></Cell>`).join('')}</Row>`;
+    const dataRows = rows.map((r) => `<Row>${r.map((v) => `<Cell><Data ss:Type="String">${xmlEscape(v)}</Data></Cell>`).join('')}</Row>`).join('\n');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n<Styles><Style ss:ID="hdr"><Font ss:Bold="1"/><Interior ss:Color="#E6F4F1" ss:Pattern="Solid"/></Style></Styles>\n<Worksheet ss:Name="${sheetName}"><Table>\n${headerRow}\n${dataRows}\n</Table></Worksheet></Workbook>`;
+    blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    filename = `aqwa_tanzania_${typeSlug}_${survSlug}_${stamp}.xls`;
+  } else {
+    const csvLines = [headers.map(csvCell).join(',')];
+    for (const r of rows) csvLines.push(r.map(csvCell).join(','));
+    blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    filename = `aqwa_tanzania_${typeSlug}_${survSlug}_${stamp}.csv`;
+  }
+
+  const objUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = '';
+  a.href = objUrl;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  const chosenType = document.getElementById('srv-type')?.value || 'ALL';
-  toast(`Exporting ${chosenType} surveys as ${format.toUpperCase()}...`);
+  setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+}
+
+async function openDownloadExportModal(defaultFormat = 'csv') {
+  const modal = document.getElementById('quick-modal');
+  const titleEl = document.getElementById('quick-modal-title');
+  const bodyEl = document.getElementById('quick-modal-body');
+  if (!modal || !titleEl || !bodyEl) return;
+
+  titleEl.textContent = 'Download Survey Data';
+  bodyEl.innerHTML = '<div class="muted" style="padding:18px 0;text-align:center;">Loading surveys and surveyors...</div>';
+  modal.classList.remove('hidden');
+
+  let allSurveys = [];
+  try {
+    const res = await api('/api/surveys');
+    allSurveys = Array.isArray(res.surveys) ? res.surveys : [];
+  } catch (err) {
+    allSurveys = Array.isArray(state.surveys) ? state.surveys : [];
+    if (!allSurveys.length) {
+      bodyEl.innerHTML = `<div class="muted" style="padding:18px 0;color:var(--danger);">Failed to load surveys: ${esc(err.message)}</div>`;
+      return;
+    }
+  }
+
+  // Build unique surveyor options from users + actual submitted surveys
+  const surveyorMap = new Map();
+  (state.users || [])
+    .filter((u) => u.role === 'surveyor')
+    .forEach((u) => {
+      const name = String(u.fullName || u.username || '').trim();
+      const id = String(u.id || name).trim();
+      if (name) surveyorMap.set(name.toLowerCase(), { id, name });
+    });
+  for (const s of allSurveys) {
+    const name = String(s.surveyorName || '').trim();
+    const id = String(s.surveyorId || name).trim();
+    if (name && !surveyorMap.has(name.toLowerCase())) {
+      surveyorMap.set(name.toLowerCase(), { id, name });
+    }
+  }
+  const surveyors = Array.from(surveyorMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+
+  // Prefill from current Surveys page filters if set
+  const preType = document.getElementById('srv-type')?.value || '';
+  const preSurvId = document.getElementById('srv-surveyor')?.value || '';
+  const preSurvMatch = surveyors.find((u) => u.id === preSurvId || u.name === preSurvId);
+  const preSurvKey = preSurvMatch ? preSurvMatch.id : '';
+
+  bodyEl.innerHTML = `
+    <form id="export-filter-form" style="display:flex;flex-direction:column;gap:14px;">
+      <p class="small muted" style="margin:0;">
+        Choose which surveys to include in your export file.
+      </p>
+      <label class="field">
+        <span>Survey Type</span>
+        <select id="exp-type">
+          <option value="" ${preType === '' ? 'selected' : ''}>All Types (Recce &amp; Baseline)</option>
+          <option value="RECCE" ${preType === 'RECCE' ? 'selected' : ''}>Recce</option>
+          <option value="BASELINE" ${preType === 'BASELINE' ? 'selected' : ''}>Baseline</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Surveyor</span>
+        <select id="exp-surveyor">
+          <option value="">All Surveyors</option>
+          ${surveyors.map((u) => `<option value="${esc(u.id)}" data-name="${esc(u.name)}" ${u.id === preSurvKey ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
+        </select>
+      </label>
+      <label class="field">
+        <span>File Format</span>
+        <select id="exp-format">
+          <option value="csv" ${defaultFormat === 'csv' ? 'selected' : ''}>CSV (.csv)</option>
+          <option value="excel" ${defaultFormat === 'excel' ? 'selected' : ''}>Excel (.xls)</option>
+        </select>
+      </label>
+      <div id="exp-match-count" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:0.84rem;font-weight:600;color:var(--text);"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="quick-modal">Cancel</button>
+        <button type="submit" id="exp-submit-btn" class="btn btn-primary btn-sm">Download</button>
+      </div>
+    </form>
+  `;
+
+  modal.querySelector('[data-close-modal="quick-modal"]')?.addEventListener('click', () => modal.classList.add('hidden'));
+
+  const typeSel = document.getElementById('exp-type');
+  const survSel = document.getElementById('exp-surveyor');
+  const fmtSel = document.getElementById('exp-format');
+  const countEl = document.getElementById('exp-match-count');
+  const submitBtn = document.getElementById('exp-submit-btn');
+
+  function getFiltered() {
+    const t = typeSel.value;
+    const sId = survSel.value;
+    const sOpt = survSel.selectedOptions[0];
+    const sName = sOpt ? (sOpt.dataset.name || sOpt.textContent || '').trim().toLowerCase() : '';
+    return allSurveys.filter((s) => {
+      if (t && String(s.surveyType || '').toUpperCase() !== t) return false;
+      if (sId) {
+        const matchId = s.surveyorId && String(s.surveyorId) === sId;
+        const matchName = sName && String(s.surveyorName || '').trim().toLowerCase() === sName;
+        if (!matchId && !matchName) return false;
+      }
+      return true;
+    });
+  }
+
+  function updateCount() {
+    const matched = getFiltered();
+    const n = matched.length;
+    countEl.textContent = n === 0
+      ? 'No surveys match the selected filters.'
+      : `${n} survey${n === 1 ? '' : 's'} ready to download`;
+    countEl.style.color = n === 0 ? 'var(--danger, #dc2626)' : 'var(--text)';
+    submitBtn.disabled = n === 0;
+  }
+
+  typeSel.addEventListener('change', updateCount);
+  survSel.addEventListener('change', updateCount);
+  updateCount();
+
+  document.getElementById('export-filter-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const format = fmtSel.value || 'csv';
+    const typeVal = typeSel.value;
+    const survVal = survSel.value;
+    const survOpt = survSel.selectedOptions[0];
+    const survName = survVal && survOpt ? (survOpt.dataset.name || survOpt.textContent || '').trim() : '';
+    const matched = getFiltered();
+    if (!matched.length) {
+      toast('No surveys match the selected filters.', true);
+      return;
+    }
+
+    if (isAppsScriptMode()) {
+      triggerClientExportDownload(matched, format, typeVal, survName);
+    } else {
+      const qs = new URLSearchParams();
+      if (typeVal) qs.set('type', typeVal);
+      if (survVal) qs.set('surveyorId', survVal);
+      qs.set('format', format);
+      qs.set('token', state.token);
+      const url = apiUrl(`/api/surveys/export?${qs.toString()}`);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    modal.classList.add('hidden');
+    const descParts = [typeVal || 'ALL'];
+    if (survName) descParts.push(survName);
+    toast(`Downloaded ${matched.length} ${descParts.join(' · ')} survey${matched.length === 1 ? '' : 's'} as ${format.toUpperCase()}.`);
+  });
+}
+
+async function downloadExport(format) {
+  return openDownloadExportModal(format);
 }
 
 // ----- Dynamic Form Builder -----
@@ -3315,8 +3554,8 @@ async function syncDrivePhotosFromDashboard(reopenSurveyId = '') {
   }
 }
 
-document.getElementById('export-csv-btn').addEventListener('click', () => downloadExport('csv'));
-document.getElementById('export-xls-btn').addEventListener('click', () => downloadExport('excel'));
+document.getElementById('export-csv-btn').addEventListener('click', () => openDownloadExportModal('csv'));
+document.getElementById('export-xls-btn').addEventListener('click', () => openDownloadExportModal('excel'));
 
 document.querySelectorAll('[data-builder-type]').forEach((btn) => {
   btn.addEventListener('click', () => {
