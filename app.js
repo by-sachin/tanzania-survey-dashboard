@@ -2379,20 +2379,45 @@ async function loadAppUpdates() {
   const countEl = document.getElementById('releases-count');
 
   try {
-    const res = await api('/api/app/releases');
-    const releases = res.releases || [];
+    let releases = [];
+    if (isAppsScriptMode()) {
+      const ghRes = await fetch('https://api.github.com/repos/by-sachin/tanzania-survey-dashboard/releases', { cache: 'no-store' });
+      if (ghRes.ok) {
+        const ghList = await ghRes.json();
+        releases = (Array.isArray(ghList) ? ghList : []).flatMap((rel) =>
+          (rel.assets || [])
+            .filter((a) => String(a.name || '').toLowerCase().endsWith('.apk'))
+            .map((a) => ({
+              id: `gh-${a.id}`,
+              versionName: rel.name || rel.tag_name || 'Release',
+              versionCode: rel.tag_name || '',
+              fileName: a.name,
+              sizeBytes: a.size,
+              uploadedAt: a.updated_at || rel.published_at || '',
+              downloadUrl: a.browser_download_url,
+              source: 'github',
+            }))
+        );
+      }
+    } else {
+      const res = await api('/api/app/releases');
+      releases = res.releases || [];
+    }
     countEl.textContent = `${releases.length} release(s)`;
 
     const latest = releases[0] || null;
 
     if (latest) {
       latestBadge.className = 'pill pill-success';
-      latestBadge.textContent = `Live: v${latest.versionName} (Build ${latest.versionCode})`;
+      latestBadge.textContent = latest.source === 'github'
+        ? `Live: ${latest.versionName}`
+        : `Live: v${latest.versionName} (Build ${latest.versionCode})`;
       latestBody.innerHTML = `
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
           <div>
             <div style="font-size:1rem;font-weight:600;color:var(--text);">
-              v${esc(latest.versionName)} <span class="muted" style="font-weight:400;">(Build ${latest.versionCode})</span>
+              ${latest.source === 'github' ? esc(latest.versionName) : `v${esc(latest.versionName)}`}
+              ${latest.versionCode ? `<span class="muted" style="font-weight:400;">(${latest.source === 'github' ? esc(latest.versionCode) : `Build ${esc(latest.versionCode)}`})</span>` : ''}
             </div>
             <div class="muted" style="margin-top:4px;">
               <code>${esc(latest.fileName)}</code> · <strong>${esc(formatBytes(latest.sizeBytes))}</strong> ·
@@ -2404,21 +2429,23 @@ async function loadAppUpdates() {
     } else {
       latestBadge.className = 'pill pill-warning';
       latestBadge.textContent = 'No update uploaded';
-      latestBody.innerHTML = 'No APK uploaded yet. Upload one above and field apps will automatically receive it.';
+      latestBody.innerHTML = isAppsScriptMode()
+        ? 'No APK release published yet. Publish your APK to GitHub Releases (<a href="https://github.com/by-sachin/tanzania-survey-dashboard/releases" target="_blank" rel="noopener">open Releases</a>) — it appears here automatically.'
+        : 'No APK uploaded yet. Upload one above and field apps will automatically receive it.';
     }
 
     tbody.innerHTML = releases.length
       ? releases
           .map(
             (r) => `<tr>
-              <td><strong>v${esc(r.versionName)}</strong><div class="muted" style="font-size:0.71rem;">Build ${r.versionCode}</div></td>
+              <td><strong>${r.source === 'github' ? esc(r.versionName) : `v${esc(r.versionName)}`}</strong><div class="muted" style="font-size:0.71rem;">${r.source === 'github' ? esc(r.versionCode) : `Build ${esc(r.versionCode)}`}</div></td>
               <td><code>${esc(r.fileName)}</code></td>
               <td>${esc(formatBytes(r.sizeBytes))}</td>
               <td class="small">${esc((r.uploadedAt || '').slice(0, 16).replace('T', ' '))}</td>
               <td>
                 <div style="display:flex;gap:6px;">
                   <a class="btn btn-outline btn-xs" href="${esc(r.downloadUrl)}" download>Download</a>
-                  <button class="btn btn-danger-outline btn-xs" data-del-release="${esc(r.id)}">Delete</button>
+                  ${r.source === 'github' ? '' : `<button class="btn btn-danger-outline btn-xs" data-del-release="${esc(r.id)}">Delete</button>`}
                 </div>
               </td>
             </tr>`
@@ -2481,6 +2508,10 @@ relDropzone?.addEventListener('drop', (e) => {
 
 document.getElementById('release-upload-form')?.addEventListener('submit', (e) => {
   e.preventDefault();
+  if (isAppsScriptMode()) {
+    toast('Direct 30 MB APK upload is not supported by Google Apps Script Web Apps. Upload your APK to GitHub Releases (up to 2 GB, direct HTTPS download) or use the local backend server.', true);
+    return;
+  }
   const file = relFileInput.files[0];
 
   if (!file) return toast('Please choose an .apk file.', true);
