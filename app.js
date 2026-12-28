@@ -1484,8 +1484,20 @@ function buildSurveySections(s, schema) {
       const isOpenMatch = (lowId.includes('q15') || lowId.includes('open')) && (hint.includes('q15') || hint.includes('open'));
       const isStoveMatch = (lowId.includes('q58') || lowId.includes('stove')) && (hint.includes('q58') || hint.includes('stove'));
       const isBenMatch = (lowId.includes('q59') || lowId.includes('beneficiary')) && (hint.includes('q59') || hint.includes('beneficiary'));
+      const isRhPreMatch = lowId === 'rh_pre_photos' && (hint.includes('rh_pre_photos') || hint.includes('pre-rehab') || hint.includes('pre_photo'));
+      const isRhDuringMatch = lowId === 'rh_during_photos' && (hint.includes('rh_during_photos') || hint.includes('during rehab') || hint.includes('during_rehab') || hint.includes('during_photo'));
+      const isRhPostMatch = lowId === 'rh_post_photos' && (hint.includes('rh_post_photos') || hint.includes('post-rehab') || hint.includes('post_photo') || hint.includes('after'));
+      const isRhPlateMatch = lowId === 'rh_doc_plate_image' && (hint.includes('rh_doc_plate_image') || hint.includes('oyu plate') || hint.includes('plate_image') || hint.includes('plate'));
+      const isRhCommSigMatch = lowId === 'rh_doc_comm_rep_signature' && (hint.includes('rh_doc_comm_rep_signature') || hint.includes('community rep signature') || hint.includes('comm_rep'));
+      const isRhOrgSigMatch = lowId === 'rh_doc_org_rep_signature' && (hint.includes('rh_doc_org_rep_signature') || hint.includes('organisation rep signature') || hint.includes('org_rep'));
+      const isRhFieldSigMatch = lowId === 'rh_doc_field_member_signature' && (hint.includes('rh_doc_field_member_signature') || hint.includes('field member signature') || hint.includes('field_member'));
       const isExactFieldMatch = lowId && hint.includes(lowId);
-      if (isFrontMatch || isBackMatch || isOpenMatch || isStoveMatch || isBenMatch || isExactFieldMatch) {
+      if (
+        isFrontMatch || isBackMatch || isOpenMatch || isStoveMatch || isBenMatch ||
+        isRhPreMatch || isRhDuringMatch || isRhPostMatch || isRhPlateMatch ||
+        isRhCommSigMatch || isRhOrgSigMatch || isRhFieldSigMatch ||
+        isExactFieldMatch
+      ) {
         matched.push(u);
         usedPhotoUrls.add(u);
       }
