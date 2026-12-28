@@ -19,7 +19,6 @@ window.GisMap = (() => {
       options: {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
         maxZoom: 19,
-        crossOrigin: true,
       },
     },
     satellite: {
@@ -35,7 +34,7 @@ window.GisMap = (() => {
 
   const BOUNDARY_CONFIG = {
     adm1: {
-      url: '/data/boundaries/adm1.geojson?v=codab-20261218',
+      url: './data/boundaries/adm1.geojson?v=codab-20261218',
       pane: 'boundaryAdm1Pane',
       color: '#16a34a',
       casingColor: '#14532d',
@@ -47,7 +46,7 @@ window.GisMap = (() => {
       defaultOn: true,
     },
     adm2: {
-      url: '/data/boundaries/adm2.geojson?v=codab-20261218',
+      url: './data/boundaries/adm2.geojson?v=codab-20261218',
       pane: 'boundaryAdm2Pane',
       color: '#2563eb',
       weight: 1.5,
@@ -57,7 +56,7 @@ window.GisMap = (() => {
       defaultOn: true,
     },
     adm3: {
-      url: '/data/boundaries/adm3.geojson?v=codab-20261218',
+      url: './data/boundaries/adm3.geojson?v=codab-20261218',
       pane: 'boundaryAdm3Pane',
       color: '#1e293b',
       satColor: '#e2e8f0',
@@ -94,7 +93,8 @@ window.GisMap = (() => {
 
   function makeBasemapGroup(key) {
     const def = BASEMAPS[key] || BASEMAPS.street;
-    const layers = [L.tileLayer(def.url, def.options)];
+    const baseTile = L.tileLayer(def.url, { ...def.options, pane: 'tilePane' });
+    const layers = [baseTile];
     if (def.labelsUrl) {
       layers.push(
         L.tileLayer(def.labelsUrl, {
@@ -104,7 +104,9 @@ window.GisMap = (() => {
         })
       );
     }
-    return L.layerGroup(layers);
+    const group = L.layerGroup(layers);
+    group._baseTile = baseTile;
+    return group;
   }
 
   function createBoreholeIcon(status, selected = false) {
@@ -555,6 +557,7 @@ window.GisMap = (() => {
     if (!inst || !BASEMAPS[key] || inst.baseKey === key) return;
     inst.map.removeLayer(inst.baseGroup);
     inst.baseGroup = makeBasemapGroup(key).addTo(inst.map);
+    inst.baseGroup._baseTile?.bringToBack?.();
     inst.baseKey = key;
     inst.el.classList.toggle('is-sat', key === 'satellite');
 
@@ -567,6 +570,7 @@ window.GisMap = (() => {
       });
     }
     updateBoundaryLabelVisibility(inst);
+    invalidate(containerId);
   }
 
   function invalidate(containerId) {
@@ -574,6 +578,7 @@ window.GisMap = (() => {
     if (!inst || !inst.map) return;
     setTimeout(() => inst.map.invalidateSize(), 60);
     setTimeout(() => inst.map.invalidateSize(), 260);
+    setTimeout(() => inst.map.invalidateSize(), 420);
   }
 
   function fitAll(containerId, padding = [36, 36]) {

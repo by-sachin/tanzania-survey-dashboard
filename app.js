@@ -2271,7 +2271,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.getElementById('breadcrumb-home')?.addEventListener('click', () => switchSection('overview'));
-document.getElementById('import-survey-nav-btn')?.addEventListener('click', () => switchSection('boreholes'));
 document.getElementById('ov-view-all-surveys')?.addEventListener('click', () => switchSection('surveys'));
 document.querySelectorAll('#activity-mode-toggle .chip').forEach((btn) => {
   btn.addEventListener('click', () => {
