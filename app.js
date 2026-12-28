@@ -2772,7 +2772,6 @@ async function loadBoreholes() {
         <td>${esc(b.municipality)} <span class="muted">(${esc(b.municipalityCode)})</span></td>
         <td><code>${Number(b.latitude).toFixed(5)}</code></td>
         <td><code>${Number(b.longitude).toFixed(5)}</code></td>
-        <td>${b.depthMeters ?? '—'}</td>
         <td><span class="pill ${bhStatusClass(b.status)}">${esc(b.status)}</span></td>
       </tr>`;
     })

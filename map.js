@@ -190,8 +190,7 @@ window.GisMap = (() => {
         <div class="gis-popup-grid">
           <div class="gis-popup-kv"><span>Region</span><strong>${esc(b.province || '—')}</strong></div>
           <div class="gis-popup-kv"><span>District</span><strong>${esc(b.district || '—')}</strong></div>
-          <div class="gis-popup-kv"><span>Council</span><strong>${esc(b.municipality || '—')}</strong></div>
-          <div class="gis-popup-kv"><span>Depth / WL</span><strong>${b.depthMeters ?? '—'} m / ${b.waterLevelMeters ?? '—'} m</strong></div>
+          <div class="gis-popup-kv" style="grid-column:1 / -1;"><span>Council</span><strong>${esc(b.municipality || '—')}</strong></div>
         </div>
         <div class="gis-popup-foot">
           <code class="gis-popup-coords">${coords}</code>
