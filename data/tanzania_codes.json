@@ -1,0 +1,1703 @@
+[
+  {
+    "id": 1,
+    "region": "Arusha",
+    "regionCode": "AR",
+    "district": "Arusha",
+    "districtCode": "AR",
+    "localCouncil": "Arusha City Council",
+    "localCode": "AR"
+  },
+  {
+    "id": 2,
+    "region": "Arusha",
+    "regionCode": "AR",
+    "district": "Arusha",
+    "districtCode": "AR",
+    "localCouncil": "Arusha District Council",
+    "localCode": "AU"
+  },
+  {
+    "id": 3,
+    "region": "Arusha",
+    "regionCode": "AR",
+    "district": "Arusha",
+    "districtCode": "AR",
+    "localCouncil": "Meru District Council",
+    "localCode": "ME"
+  },
+  {
+    "id": 4,
+    "region": "Arusha",
+    "regionCode": "AR",
+    "district": "Karatu",
+    "districtCode": "KA",
+    "localCouncil": "Karatu District Council",
+    "localCode": "KA"
+  },
+  {
+    "id": 5,
+    "region": "Arusha",
+    "regionCode": "AR",
+    "district": "Longido",
+    "districtCode": "LO",
+    "localCouncil": "Longido District Council",
+    "localCode": "LO"
+  },
+  {
+    "id": 6,
+    "region": "Arusha",
+    "regionCode": "AR",
+    "district": "Monduli",
+    "districtCode": "MO",
+    "localCouncil": "Monduli District Council",
+    "localCode": "MO"
+  },
+  {
+    "id": 7,
+    "region": "Arusha",
+    "regionCode": "AR",
+    "district": "Ngorongoro",
+    "districtCode": "NG",
+    "localCouncil": "Ngorongoro District Council",
+    "localCode": "NG"
+  },
+  {
+    "id": 8,
+    "region": "Dar es Salaam",
+    "regionCode": "DS",
+    "district": "Ilala",
+    "districtCode": "IL",
+    "localCouncil": "Dar es Salaam City Council",
+    "localCode": "DE"
+  },
+  {
+    "id": 9,
+    "region": "Dar es Salaam",
+    "regionCode": "DS",
+    "district": "Kinondoni",
+    "districtCode": "KI",
+    "localCouncil": "Kinondoni Municipal Council",
+    "localCode": "KI"
+  },
+  {
+    "id": 10,
+    "region": "Dar es Salaam",
+    "regionCode": "DS",
+    "district": "Ubungo",
+    "districtCode": "UB",
+    "localCouncil": "Ubungo Municipal Council",
+    "localCode": "UB"
+  },
+  {
+    "id": 11,
+    "region": "Dar es Salaam",
+    "regionCode": "DS",
+    "district": "Temeke",
+    "districtCode": "TE",
+    "localCouncil": "Temeke Municipal Council",
+    "localCode": "TE"
+  },
+  {
+    "id": 12,
+    "region": "Dar es Salaam",
+    "regionCode": "DS",
+    "district": "Kigamboni",
+    "districtCode": "KG",
+    "localCouncil": "Kigamboni Municipal Council",
+    "localCode": "KG"
+  },
+  {
+    "id": 13,
+    "region": "Dodoma",
+    "regionCode": "DO",
+    "district": "Dodoma",
+    "districtCode": "DO",
+    "localCouncil": "Dodoma City Council",
+    "localCode": "DO"
+  },
+  {
+    "id": 14,
+    "region": "Dodoma",
+    "regionCode": "DO",
+    "district": "Bahi",
+    "districtCode": "BA",
+    "localCouncil": "Bahi District Council",
+    "localCode": "BA"
+  },
+  {
+    "id": 15,
+    "region": "Dodoma",
+    "regionCode": "DO",
+    "district": "Chamwino",
+    "districtCode": "CH",
+    "localCouncil": "Chamwino District Council",
+    "localCode": "CH"
+  },
+  {
+    "id": 16,
+    "region": "Dodoma",
+    "regionCode": "DO",
+    "district": "Chemba",
+    "districtCode": "CE",
+    "localCouncil": "Chemba District Council",
+    "localCode": "CE"
+  },
+  {
+    "id": 17,
+    "region": "Dodoma",
+    "regionCode": "DO",
+    "district": "Kondoa",
+    "districtCode": "KO",
+    "localCouncil": "Kondoa Town Council",
+    "localCode": "KO"
+  },
+  {
+    "id": 18,
+    "region": "Dodoma",
+    "regionCode": "DO",
+    "district": "Kondoa",
+    "districtCode": "KO",
+    "localCouncil": "Kondoa District Council",
+    "localCode": "KN"
+  },
+  {
+    "id": 19,
+    "region": "Dodoma",
+    "regionCode": "DO",
+    "district": "Kongwa",
+    "districtCode": "KN",
+    "localCouncil": "Kongwa District Council",
+    "localCode": "KW"
+  },
+  {
+    "id": 20,
+    "region": "Dodoma",
+    "regionCode": "DO",
+    "district": "Mpwapwa",
+    "districtCode": "MP",
+    "localCouncil": "Mpwapwa District Council",
+    "localCode": "MP"
+  },
+  {
+    "id": 21,
+    "region": "Geita",
+    "regionCode": "GE",
+    "district": "Geita",
+    "districtCode": "GE",
+    "localCouncil": "Geita Town Council",
+    "localCode": "GE"
+  },
+  {
+    "id": 22,
+    "region": "Geita",
+    "regionCode": "GE",
+    "district": "Geita",
+    "districtCode": "GE",
+    "localCouncil": "Geita District Council",
+    "localCode": "GI"
+  },
+  {
+    "id": 23,
+    "region": "Geita",
+    "regionCode": "GE",
+    "district": "Bukombe",
+    "districtCode": "BU",
+    "localCouncil": "Bukombe District Council",
+    "localCode": "BU"
+  },
+  {
+    "id": 24,
+    "region": "Geita",
+    "regionCode": "GE",
+    "district": "Chato",
+    "districtCode": "CA",
+    "localCouncil": "Chato District Council",
+    "localCode": "CA"
+  },
+  {
+    "id": 25,
+    "region": "Geita",
+    "regionCode": "GE",
+    "district": "Mbogwe",
+    "districtCode": "MB",
+    "localCouncil": "Mbogwe District Council",
+    "localCode": "MB"
+  },
+  {
+    "id": 26,
+    "region": "Geita",
+    "regionCode": "GE",
+    "district": "Nyang'hwale",
+    "districtCode": "NH",
+    "localCouncil": "Nyang'hwale District Council",
+    "localCode": "NH"
+  },
+  {
+    "id": 27,
+    "region": "Iringa",
+    "regionCode": "IR",
+    "district": "Iringa",
+    "districtCode": "IR",
+    "localCouncil": "Iringa Municipal Council",
+    "localCode": "IR"
+  },
+  {
+    "id": 28,
+    "region": "Iringa",
+    "regionCode": "IR",
+    "district": "Iringa",
+    "districtCode": "IR",
+    "localCouncil": "Iringa District Council",
+    "localCode": "II"
+  },
+  {
+    "id": 29,
+    "region": "Iringa",
+    "regionCode": "IR",
+    "district": "Kilolo",
+    "districtCode": "KL",
+    "localCouncil": "Kilolo District Council",
+    "localCode": "KL"
+  },
+  {
+    "id": 30,
+    "region": "Iringa",
+    "regionCode": "IR",
+    "district": "Mufindi",
+    "districtCode": "MU",
+    "localCouncil": "Mafinga Town Council",
+    "localCode": "MA"
+  },
+  {
+    "id": 31,
+    "region": "Iringa",
+    "regionCode": "IR",
+    "district": "Mufindi",
+    "districtCode": "MU",
+    "localCouncil": "Mufindi District Council",
+    "localCode": "MU"
+  },
+  {
+    "id": 32,
+    "region": "Kagera",
+    "regionCode": "KA",
+    "district": "Bukoba",
+    "districtCode": "BK",
+    "localCouncil": "Bukoba Municipal Council",
+    "localCode": "BK"
+  },
+  {
+    "id": 33,
+    "region": "Kagera",
+    "regionCode": "KA",
+    "district": "Bukoba",
+    "districtCode": "BK",
+    "localCouncil": "Bukoba District Council",
+    "localCode": "BO"
+  },
+  {
+    "id": 34,
+    "region": "Kagera",
+    "regionCode": "KA",
+    "district": "Biharamulo",
+    "districtCode": "BI",
+    "localCouncil": "Biharamulo District Council",
+    "localCode": "BI"
+  },
+  {
+    "id": 35,
+    "region": "Kagera",
+    "regionCode": "KA",
+    "district": "Karagwe",
+    "districtCode": "KR",
+    "localCouncil": "Karagwe District Council",
+    "localCode": "KR"
+  },
+  {
+    "id": 36,
+    "region": "Kagera",
+    "regionCode": "KA",
+    "district": "Kyerwa",
+    "districtCode": "KY",
+    "localCouncil": "Kyerwa District Council",
+    "localCode": "KY"
+  },
+  {
+    "id": 37,
+    "region": "Kagera",
+    "regionCode": "KA",
+    "district": "Missenyi",
+    "districtCode": "MI",
+    "localCouncil": "Missenyi District Council",
+    "localCode": "MI"
+  },
+  {
+    "id": 38,
+    "region": "Kagera",
+    "regionCode": "KA",
+    "district": "Muleba",
+    "districtCode": "ML",
+    "localCouncil": "Muleba District Council",
+    "localCode": "ML"
+  },
+  {
+    "id": 39,
+    "region": "Kagera",
+    "regionCode": "KA",
+    "district": "Ngara",
+    "districtCode": "NA",
+    "localCouncil": "Ngara District Council",
+    "localCode": "NA"
+  },
+  {
+    "id": 40,
+    "region": "Katavi",
+    "regionCode": "KT",
+    "district": "Mpanda",
+    "districtCode": "MA",
+    "localCouncil": "Mpanda Municipal Council",
+    "localCode": "MN"
+  },
+  {
+    "id": 41,
+    "region": "Katavi",
+    "regionCode": "KT",
+    "district": "Mpanda",
+    "districtCode": "MA",
+    "localCouncil": "Nsimbo District Council",
+    "localCode": "NS"
+  },
+  {
+    "id": 42,
+    "region": "Katavi",
+    "regionCode": "KT",
+    "district": "Mlele",
+    "districtCode": "ME",
+    "localCouncil": "Mlele District Council",
+    "localCode": "LE"
+  },
+  {
+    "id": 43,
+    "region": "Katavi",
+    "regionCode": "KT",
+    "district": "Tanganyika",
+    "districtCode": "TA",
+    "localCouncil": "Tanganyika District Council",
+    "localCode": "TA"
+  },
+  {
+    "id": 44,
+    "region": "Kigoma",
+    "regionCode": "KG",
+    "district": "Kigoma",
+    "districtCode": "KM",
+    "localCouncil": "Kigoma-Ujiji Municipal Council",
+    "localCode": "KU"
+  },
+  {
+    "id": 45,
+    "region": "Kigoma",
+    "regionCode": "KG",
+    "district": "Kigoma",
+    "districtCode": "KM",
+    "localCouncil": "Kigoma District Council",
+    "localCode": "KM"
+  },
+  {
+    "id": 46,
+    "region": "Kigoma",
+    "regionCode": "KG",
+    "district": "Buhigwe",
+    "districtCode": "BH",
+    "localCouncil": "Buhigwe District Council",
+    "localCode": "BH"
+  },
+  {
+    "id": 47,
+    "region": "Kigoma",
+    "regionCode": "KG",
+    "district": "Kakonko",
+    "districtCode": "KK",
+    "localCouncil": "Kakonko District Council",
+    "localCode": "KK"
+  },
+  {
+    "id": 48,
+    "region": "Kigoma",
+    "regionCode": "KG",
+    "district": "Kasulu",
+    "districtCode": "KS",
+    "localCouncil": "Kasulu Town Council",
+    "localCode": "KS"
+  },
+  {
+    "id": 49,
+    "region": "Kigoma",
+    "regionCode": "KG",
+    "district": "Kasulu",
+    "districtCode": "KS",
+    "localCouncil": "Kasulu District Council",
+    "localCode": "AS"
+  },
+  {
+    "id": 50,
+    "region": "Kigoma",
+    "regionCode": "KG",
+    "district": "Kibondo",
+    "districtCode": "KB",
+    "localCouncil": "Kibondo District Council",
+    "localCode": "KB"
+  },
+  {
+    "id": 51,
+    "region": "Kigoma",
+    "regionCode": "KG",
+    "district": "Uvinza",
+    "districtCode": "UV",
+    "localCouncil": "Uvinza District Council",
+    "localCode": "UV"
+  },
+  {
+    "id": 52,
+    "region": "Kilimanjaro",
+    "regionCode": "KL",
+    "district": "Moshi",
+    "districtCode": "MS",
+    "localCouncil": "Moshi Municipal Council",
+    "localCode": "MS"
+  },
+  {
+    "id": 53,
+    "region": "Kilimanjaro",
+    "regionCode": "KL",
+    "district": "Moshi",
+    "districtCode": "MS",
+    "localCouncil": "Moshi District Council",
+    "localCode": "MH"
+  },
+  {
+    "id": 54,
+    "region": "Kilimanjaro",
+    "regionCode": "KL",
+    "district": "Hai",
+    "districtCode": "HA",
+    "localCouncil": "Hai District Council",
+    "localCode": "HA"
+  },
+  {
+    "id": 55,
+    "region": "Kilimanjaro",
+    "regionCode": "KL",
+    "district": "Mwanga",
+    "districtCode": "MW",
+    "localCouncil": "Mwanga District Council",
+    "localCode": "MW"
+  },
+  {
+    "id": 56,
+    "region": "Kilimanjaro",
+    "regionCode": "KL",
+    "district": "Rombo",
+    "districtCode": "RO",
+    "localCouncil": "Rombo District Council",
+    "localCode": "RO"
+  },
+  {
+    "id": 57,
+    "region": "Kilimanjaro",
+    "regionCode": "KL",
+    "district": "Same",
+    "districtCode": "SA",
+    "localCouncil": "Same District Council",
+    "localCode": "SA"
+  },
+  {
+    "id": 58,
+    "region": "Kilimanjaro",
+    "regionCode": "KL",
+    "district": "Siha",
+    "districtCode": "SI",
+    "localCouncil": "Siha District Council",
+    "localCode": "SI"
+  },
+  {
+    "id": 59,
+    "region": "Lindi",
+    "regionCode": "LI",
+    "district": "Lindi",
+    "districtCode": "LI",
+    "localCouncil": "Lindi Municipal Council",
+    "localCode": "LI"
+  },
+  {
+    "id": 60,
+    "region": "Lindi",
+    "regionCode": "LI",
+    "district": "Lindi",
+    "districtCode": "LI",
+    "localCouncil": "Mtama District Council",
+    "localCode": "MT"
+  },
+  {
+    "id": 61,
+    "region": "Lindi",
+    "regionCode": "LI",
+    "district": "Kilwa",
+    "districtCode": "KW",
+    "localCouncil": "Kilwa District Council",
+    "localCode": "IL"
+  },
+  {
+    "id": 62,
+    "region": "Lindi",
+    "regionCode": "LI",
+    "district": "Liwale",
+    "districtCode": "LW",
+    "localCouncil": "Liwale District Council",
+    "localCode": "LW"
+  },
+  {
+    "id": 63,
+    "region": "Lindi",
+    "regionCode": "LI",
+    "district": "Nachingwea",
+    "districtCode": "NC",
+    "localCouncil": "Nachingwea District Council",
+    "localCode": "NC"
+  },
+  {
+    "id": 64,
+    "region": "Lindi",
+    "regionCode": "LI",
+    "district": "Ruangwa",
+    "districtCode": "RU",
+    "localCouncil": "Ruangwa District Council",
+    "localCode": "RU"
+  },
+  {
+    "id": 65,
+    "region": "Manyara",
+    "regionCode": "MN",
+    "district": "Babati",
+    "districtCode": "BB",
+    "localCouncil": "Babati Town Council",
+    "localCode": "BB"
+  },
+  {
+    "id": 66,
+    "region": "Manyara",
+    "regionCode": "MN",
+    "district": "Babati",
+    "districtCode": "BB",
+    "localCouncil": "Babati District Council",
+    "localCode": "BT"
+  },
+  {
+    "id": 67,
+    "region": "Manyara",
+    "regionCode": "MN",
+    "district": "Hanang",
+    "districtCode": "HN",
+    "localCouncil": "Hanang District Council",
+    "localCode": "HN"
+  },
+  {
+    "id": 68,
+    "region": "Manyara",
+    "regionCode": "MN",
+    "district": "Kiteto",
+    "districtCode": "KT",
+    "localCouncil": "Kiteto District Council",
+    "localCode": "KT"
+  },
+  {
+    "id": 69,
+    "region": "Manyara",
+    "regionCode": "MN",
+    "district": "Mbulu",
+    "districtCode": "BL",
+    "localCouncil": "Mbulu Town Council",
+    "localCode": "BL"
+  },
+  {
+    "id": 70,
+    "region": "Manyara",
+    "regionCode": "MN",
+    "district": "Mbulu",
+    "districtCode": "BL",
+    "localCouncil": "Mbulu District Council",
+    "localCode": "UL"
+  },
+  {
+    "id": 71,
+    "region": "Manyara",
+    "regionCode": "MN",
+    "district": "Simanjiro",
+    "districtCode": "SM",
+    "localCouncil": "Simanjiro District Council",
+    "localCode": "SM"
+  },
+  {
+    "id": 72,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Musoma",
+    "districtCode": "MM",
+    "localCouncil": "Musoma Municipal Council",
+    "localCode": "MM"
+  },
+  {
+    "id": 73,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Musoma",
+    "districtCode": "MM",
+    "localCouncil": "Musoma District Council",
+    "localCode": "US"
+  },
+  {
+    "id": 74,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Bunda",
+    "districtCode": "BN",
+    "localCouncil": "Bunda Town Council",
+    "localCode": "BN"
+  },
+  {
+    "id": 75,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Bunda",
+    "districtCode": "BN",
+    "localCouncil": "Bunda District Council",
+    "localCode": "BD"
+  },
+  {
+    "id": 76,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Butiama",
+    "districtCode": "BT",
+    "localCouncil": "Butiama District Council",
+    "localCode": "BM"
+  },
+  {
+    "id": 77,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Rorya",
+    "districtCode": "RR",
+    "localCouncil": "Rorya District Council",
+    "localCode": "RR"
+  },
+  {
+    "id": 78,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Serengeti",
+    "districtCode": "SE",
+    "localCouncil": "Serengeti District Council",
+    "localCode": "SE"
+  },
+  {
+    "id": 79,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Tarime",
+    "districtCode": "TR",
+    "localCouncil": "Tarime Town Council",
+    "localCode": "TR"
+  },
+  {
+    "id": 80,
+    "region": "Mara",
+    "regionCode": "MR",
+    "district": "Tarime",
+    "districtCode": "TR",
+    "localCouncil": "Tarime District Council",
+    "localCode": "TI"
+  },
+  {
+    "id": 81,
+    "region": "Mbeya",
+    "regionCode": "MB",
+    "district": "Mbeya",
+    "districtCode": "MY",
+    "localCouncil": "Mbeya City Council",
+    "localCode": "MY"
+  },
+  {
+    "id": 82,
+    "region": "Mbeya",
+    "regionCode": "MB",
+    "district": "Mbeya",
+    "districtCode": "MY",
+    "localCouncil": "Mbeya District Council",
+    "localCode": "BE"
+  },
+  {
+    "id": 83,
+    "region": "Mbeya",
+    "regionCode": "MB",
+    "district": "Chunya",
+    "districtCode": "CU",
+    "localCouncil": "Chunya District Council",
+    "localCode": "CU"
+  },
+  {
+    "id": 84,
+    "region": "Mbeya",
+    "regionCode": "MB",
+    "district": "Kyela",
+    "districtCode": "KE",
+    "localCouncil": "Kyela District Council",
+    "localCode": "KE"
+  },
+  {
+    "id": 85,
+    "region": "Mbeya",
+    "regionCode": "MB",
+    "district": "Mbarali",
+    "districtCode": "MR",
+    "localCouncil": "Mbarali District Council",
+    "localCode": "MR"
+  },
+  {
+    "id": 86,
+    "region": "Mbeya",
+    "regionCode": "MB",
+    "district": "Rungwe",
+    "districtCode": "RN",
+    "localCouncil": "Rungwe District Council",
+    "localCode": "RN"
+  },
+  {
+    "id": 87,
+    "region": "Mbeya",
+    "regionCode": "MB",
+    "district": "Rungwe",
+    "districtCode": "RN",
+    "localCouncil": "Busokelo District Council",
+    "localCode": "BS"
+  },
+  {
+    "id": 88,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Morogoro",
+    "districtCode": "MG",
+    "localCouncil": "Morogoro Municipal Council",
+    "localCode": "MG"
+  },
+  {
+    "id": 89,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Morogoro",
+    "districtCode": "MG",
+    "localCouncil": "Morogoro District Council",
+    "localCode": "OR"
+  },
+  {
+    "id": 90,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Gairo",
+    "districtCode": "GA",
+    "localCouncil": "Gairo District Council",
+    "localCode": "GA"
+  },
+  {
+    "id": 91,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Kilombero",
+    "districtCode": "IO",
+    "localCouncil": "Ifakara Town Council",
+    "localCode": "IF"
+  },
+  {
+    "id": 92,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Kilombero",
+    "districtCode": "IO",
+    "localCouncil": "Mlimba District Council",
+    "localCode": "LM"
+  },
+  {
+    "id": 93,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Kilosa",
+    "districtCode": "IS",
+    "localCouncil": "Kilosa District Council",
+    "localCode": "IO"
+  },
+  {
+    "id": 94,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Malinyi",
+    "districtCode": "MN",
+    "localCouncil": "Malinyi District Council",
+    "localCode": "AL"
+  },
+  {
+    "id": 95,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Mvomero",
+    "districtCode": "MV",
+    "localCouncil": "Mvomero District Council",
+    "localCode": "MV"
+  },
+  {
+    "id": 96,
+    "region": "Morogoro",
+    "regionCode": "MO",
+    "district": "Ulanga",
+    "districtCode": "UL",
+    "localCouncil": "Ulanga District Council",
+    "localCode": "UA"
+  },
+  {
+    "id": 97,
+    "region": "Mtwara",
+    "regionCode": "MT",
+    "district": "Mtwara",
+    "districtCode": "MT",
+    "localCouncil": "Mtwara-Mikindani Municipal Council",
+    "localCode": "MK"
+  },
+  {
+    "id": 98,
+    "region": "Mtwara",
+    "regionCode": "MT",
+    "district": "Mtwara",
+    "districtCode": "MT",
+    "localCouncil": "Mtwara District Council",
+    "localCode": "TW"
+  },
+  {
+    "id": 99,
+    "region": "Mtwara",
+    "regionCode": "MT",
+    "district": "Masasi",
+    "districtCode": "AS",
+    "localCouncil": "Masasi Town Council",
+    "localCode": "AA"
+  },
+  {
+    "id": 100,
+    "region": "Mtwara",
+    "regionCode": "MT",
+    "district": "Masasi",
+    "districtCode": "AS",
+    "localCouncil": "Masasi District Council",
+    "localCode": "AI"
+  },
+  {
+    "id": 101,
+    "region": "Mtwara",
+    "regionCode": "MT",
+    "district": "Nanyumbu",
+    "districtCode": "NN",
+    "localCouncil": "Nanyumbu District Council",
+    "localCode": "NN"
+  },
+  {
+    "id": 102,
+    "region": "Mtwara",
+    "regionCode": "MT",
+    "district": "Newala",
+    "districtCode": "NE",
+    "localCouncil": "Newala Town Council",
+    "localCode": "NE"
+  },
+  {
+    "id": 103,
+    "region": "Mtwara",
+    "regionCode": "MT",
+    "district": "Newala",
+    "districtCode": "NE",
+    "localCouncil": "Newala District Council",
+    "localCode": "NW"
+  },
+  {
+    "id": 104,
+    "region": "Mtwara",
+    "regionCode": "MT",
+    "district": "Tandahimba",
+    "districtCode": "TN",
+    "localCouncil": "Tandahimba District Council",
+    "localCode": "TN"
+  },
+  {
+    "id": 105,
+    "region": "Mwanza",
+    "regionCode": "MW",
+    "district": "Nyamagana",
+    "districtCode": "NY",
+    "localCouncil": "Mwanza City Council",
+    "localCode": "MZ"
+  },
+  {
+    "id": 106,
+    "region": "Mwanza",
+    "regionCode": "MW",
+    "district": "Ilemela",
+    "districtCode": "IE",
+    "localCouncil": "Ilemela Municipal Council",
+    "localCode": "IE"
+  },
+  {
+    "id": 107,
+    "region": "Mwanza",
+    "regionCode": "MW",
+    "district": "Kwimba",
+    "districtCode": "WI",
+    "localCouncil": "Kwimba District Council",
+    "localCode": "WI"
+  },
+  {
+    "id": 108,
+    "region": "Mwanza",
+    "regionCode": "MW",
+    "district": "Magu",
+    "districtCode": "AG",
+    "localCouncil": "Magu District Council",
+    "localCode": "AG"
+  },
+  {
+    "id": 109,
+    "region": "Mwanza",
+    "regionCode": "MW",
+    "district": "Misungwi",
+    "districtCode": "IU",
+    "localCouncil": "Misungwi District Council",
+    "localCode": "IS"
+  },
+  {
+    "id": 110,
+    "region": "Mwanza",
+    "regionCode": "MW",
+    "district": "Sengerema",
+    "districtCode": "SN",
+    "localCouncil": "Sengerema District Council",
+    "localCode": "SN"
+  },
+  {
+    "id": 111,
+    "region": "Mwanza",
+    "regionCode": "MW",
+    "district": "Ukerewe",
+    "districtCode": "UK",
+    "localCouncil": "Ukerewe District Council",
+    "localCode": "UK"
+  },
+  {
+    "id": 112,
+    "region": "Njombe",
+    "regionCode": "NJ",
+    "district": "Njombe",
+    "districtCode": "NJ",
+    "localCouncil": "Njombe Town Council",
+    "localCode": "NJ"
+  },
+  {
+    "id": 113,
+    "region": "Njombe",
+    "regionCode": "NJ",
+    "district": "Njombe",
+    "districtCode": "NJ",
+    "localCouncil": "Njombe District Council",
+    "localCode": "NO"
+  },
+  {
+    "id": 114,
+    "region": "Njombe",
+    "regionCode": "NJ",
+    "district": "Ludewa",
+    "districtCode": "LU",
+    "localCouncil": "Ludewa District Council",
+    "localCode": "LU"
+  },
+  {
+    "id": 115,
+    "region": "Njombe",
+    "regionCode": "NJ",
+    "district": "Makete",
+    "districtCode": "MK",
+    "localCouncil": "Makete District Council",
+    "localCode": "AK"
+  },
+  {
+    "id": 116,
+    "region": "Njombe",
+    "regionCode": "NJ",
+    "district": "Wanging'ombe",
+    "districtCode": "WO",
+    "localCouncil": "Wanging'ombe District Council",
+    "localCode": "WO"
+  },
+  {
+    "id": 117,
+    "region": "Njombe",
+    "regionCode": "NJ",
+    "district": "Njombe",
+    "districtCode": "NJ",
+    "localCouncil": "Makambako Town Council",
+    "localCode": "AM"
+  },
+  {
+    "id": 118,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Kibaha",
+    "districtCode": "KH",
+    "localCouncil": "Kibaha Town Council",
+    "localCode": "KH"
+  },
+  {
+    "id": 119,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Kibaha",
+    "districtCode": "KH",
+    "localCouncil": "Kibaha District Council",
+    "localCode": "IB"
+  },
+  {
+    "id": 120,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Bagamoyo",
+    "districtCode": "BG",
+    "localCouncil": "Bagamoyo District Council",
+    "localCode": "BG"
+  },
+  {
+    "id": 121,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Bagamoyo",
+    "districtCode": "BG",
+    "localCouncil": "Chalinze District Council",
+    "localCode": "CL"
+  },
+  {
+    "id": 122,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Kibiti",
+    "districtCode": "IB",
+    "localCouncil": "Kibiti District Council",
+    "localCode": "IT"
+  },
+  {
+    "id": 123,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Kisarawe",
+    "districtCode": "IA",
+    "localCouncil": "Kisarawe District Council",
+    "localCode": "IA"
+  },
+  {
+    "id": 124,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Mafia",
+    "districtCode": "MF",
+    "localCouncil": "Mafia District Council",
+    "localCode": "MF"
+  },
+  {
+    "id": 125,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Mkuranga",
+    "districtCode": "KU",
+    "localCouncil": "Mkuranga District Council",
+    "localCode": "UR"
+  },
+  {
+    "id": 126,
+    "region": "Pwani (Coast)",
+    "regionCode": "PW",
+    "district": "Rufiji",
+    "districtCode": "RF",
+    "localCouncil": "Rufiji District Council",
+    "localCode": "RF"
+  },
+  {
+    "id": 127,
+    "region": "Rukwa",
+    "regionCode": "RK",
+    "district": "Sumbawanga",
+    "districtCode": "SU",
+    "localCouncil": "Sumbawanga Municipal Council",
+    "localCode": "SU"
+  },
+  {
+    "id": 128,
+    "region": "Rukwa",
+    "regionCode": "RK",
+    "district": "Sumbawanga",
+    "districtCode": "SU",
+    "localCouncil": "Sumbawanga District Council",
+    "localCode": "SB"
+  },
+  {
+    "id": 129,
+    "region": "Rukwa",
+    "regionCode": "RK",
+    "district": "Kalambo",
+    "districtCode": "AL",
+    "localCouncil": "Kalambo District Council",
+    "localCode": "AB"
+  },
+  {
+    "id": 130,
+    "region": "Rukwa",
+    "regionCode": "RK",
+    "district": "Nkasi",
+    "districtCode": "NK",
+    "localCouncil": "Nkasi District Council",
+    "localCode": "NK"
+  },
+  {
+    "id": 131,
+    "region": "Ruvuma",
+    "regionCode": "RV",
+    "district": "Songea",
+    "districtCode": "SO",
+    "localCouncil": "Songea Municipal Council",
+    "localCode": "SO"
+  },
+  {
+    "id": 132,
+    "region": "Ruvuma",
+    "regionCode": "RV",
+    "district": "Songea",
+    "districtCode": "SO",
+    "localCouncil": "Songea District Council",
+    "localCode": "SG"
+  },
+  {
+    "id": 133,
+    "region": "Ruvuma",
+    "regionCode": "RV",
+    "district": "Mbinga",
+    "districtCode": "IN",
+    "localCouncil": "Mbinga Town Council",
+    "localCode": "IN"
+  },
+  {
+    "id": 134,
+    "region": "Ruvuma",
+    "regionCode": "RV",
+    "district": "Mbinga",
+    "districtCode": "IN",
+    "localCouncil": "Mbinga District Council",
+    "localCode": "IG"
+  },
+  {
+    "id": 135,
+    "region": "Ruvuma",
+    "regionCode": "RV",
+    "district": "Namtumbo",
+    "districtCode": "NM",
+    "localCouncil": "Namtumbo District Council",
+    "localCode": "NM"
+  },
+  {
+    "id": 136,
+    "region": "Ruvuma",
+    "regionCode": "RV",
+    "district": "Nyasa",
+    "districtCode": "NS",
+    "localCouncil": "Nyasa District Council",
+    "localCode": "NY"
+  },
+  {
+    "id": 137,
+    "region": "Ruvuma",
+    "regionCode": "RV",
+    "district": "Tunduru",
+    "districtCode": "TU",
+    "localCouncil": "Tunduru District Council",
+    "localCode": "TU"
+  },
+  {
+    "id": 138,
+    "region": "Shinyanga",
+    "regionCode": "SH",
+    "district": "Shinyanga",
+    "districtCode": "SH",
+    "localCouncil": "Shinyanga Municipal Council",
+    "localCode": "SH"
+  },
+  {
+    "id": 139,
+    "region": "Shinyanga",
+    "regionCode": "SH",
+    "district": "Shinyanga",
+    "districtCode": "SH",
+    "localCouncil": "Shinyanga District Council",
+    "localCode": "SY"
+  },
+  {
+    "id": 140,
+    "region": "Shinyanga",
+    "regionCode": "SH",
+    "district": "Kahama",
+    "districtCode": "AH",
+    "localCouncil": "Kahama Municipal Council",
+    "localCode": "AH"
+  },
+  {
+    "id": 141,
+    "region": "Shinyanga",
+    "regionCode": "SH",
+    "district": "Kahama",
+    "districtCode": "AH",
+    "localCouncil": "Msalala District Council",
+    "localCode": "SL"
+  },
+  {
+    "id": 142,
+    "region": "Shinyanga",
+    "regionCode": "SH",
+    "district": "Kahama",
+    "districtCode": "AH",
+    "localCouncil": "Ushetu District Council",
+    "localCode": "UH"
+  },
+  {
+    "id": 143,
+    "region": "Shinyanga",
+    "regionCode": "SH",
+    "district": "Kishapu",
+    "districtCode": "KP",
+    "localCouncil": "Kishapu District Council",
+    "localCode": "KP"
+  },
+  {
+    "id": 144,
+    "region": "Simiyu",
+    "regionCode": "SM",
+    "district": "Bariadi",
+    "districtCode": "BR",
+    "localCouncil": "Bariadi Town Council",
+    "localCode": "BR"
+  },
+  {
+    "id": 145,
+    "region": "Simiyu",
+    "regionCode": "SM",
+    "district": "Bariadi",
+    "districtCode": "BR",
+    "localCouncil": "Bariadi District Council",
+    "localCode": "AD"
+  },
+  {
+    "id": 146,
+    "region": "Simiyu",
+    "regionCode": "SM",
+    "district": "Busega",
+    "districtCode": "BS",
+    "localCouncil": "Busega District Council",
+    "localCode": "UE"
+  },
+  {
+    "id": 147,
+    "region": "Simiyu",
+    "regionCode": "SM",
+    "district": "Itilima",
+    "districtCode": "IT",
+    "localCouncil": "Itilima District Council",
+    "localCode": "IM"
+  },
+  {
+    "id": 148,
+    "region": "Simiyu",
+    "regionCode": "SM",
+    "district": "Maswa",
+    "districtCode": "AW",
+    "localCouncil": "Maswa District Council",
+    "localCode": "AW"
+  },
+  {
+    "id": 149,
+    "region": "Simiyu",
+    "regionCode": "SM",
+    "district": "Meatu",
+    "districtCode": "EA",
+    "localCouncil": "Meatu District Council",
+    "localCode": "EA"
+  },
+  {
+    "id": 150,
+    "region": "Singida",
+    "regionCode": "SG",
+    "district": "Singida",
+    "districtCode": "SG",
+    "localCouncil": "Singida Municipal Council",
+    "localCode": "SD"
+  },
+  {
+    "id": 151,
+    "region": "Singida",
+    "regionCode": "SG",
+    "district": "Singida",
+    "districtCode": "SG",
+    "localCouncil": "Singida District Council",
+    "localCode": "ID"
+  },
+  {
+    "id": 152,
+    "region": "Singida",
+    "regionCode": "SG",
+    "district": "Ikungi",
+    "districtCode": "IK",
+    "localCouncil": "Ikungi District Council",
+    "localCode": "IK"
+  },
+  {
+    "id": 153,
+    "region": "Singida",
+    "regionCode": "SG",
+    "district": "Iramba",
+    "districtCode": "IM",
+    "localCouncil": "Iramba District Council",
+    "localCode": "RA"
+  },
+  {
+    "id": 154,
+    "region": "Singida",
+    "regionCode": "SG",
+    "district": "Manyoni",
+    "districtCode": "AN",
+    "localCouncil": "Manyoni District Council",
+    "localCode": "AN"
+  },
+  {
+    "id": 155,
+    "region": "Singida",
+    "regionCode": "SG",
+    "district": "Mkalama",
+    "districtCode": "AA",
+    "localCouncil": "Mkalama District Council",
+    "localCode": "LA"
+  },
+  {
+    "id": 156,
+    "region": "Songwe",
+    "regionCode": "SW",
+    "district": "Momba",
+    "districtCode": "OM",
+    "localCouncil": "Tunduma Town Council",
+    "localCode": "TD"
+  },
+  {
+    "id": 157,
+    "region": "Songwe",
+    "regionCode": "SW",
+    "district": "Momba",
+    "districtCode": "OM",
+    "localCouncil": "Momba District Council",
+    "localCode": "OM"
+  },
+  {
+    "id": 158,
+    "region": "Songwe",
+    "regionCode": "SW",
+    "district": "Ileje",
+    "districtCode": "IJ",
+    "localCouncil": "Ileje District Council",
+    "localCode": "IJ"
+  },
+  {
+    "id": 159,
+    "region": "Songwe",
+    "regionCode": "SW",
+    "district": "Mbozi",
+    "districtCode": "MZ",
+    "localCouncil": "Mbozi District Council",
+    "localCode": "BZ"
+  },
+  {
+    "id": 160,
+    "region": "Songwe",
+    "regionCode": "SW",
+    "district": "Songwe",
+    "districtCode": "SW",
+    "localCouncil": "Songwe District Council",
+    "localCode": "SW"
+  },
+  {
+    "id": 161,
+    "region": "Tabora",
+    "regionCode": "TB",
+    "district": "Tabora",
+    "districtCode": "TB",
+    "localCouncil": "Tabora Municipal Council",
+    "localCode": "TB"
+  },
+  {
+    "id": 162,
+    "region": "Tabora",
+    "regionCode": "TB",
+    "district": "Igunga",
+    "districtCode": "IG",
+    "localCouncil": "Igunga District Council",
+    "localCode": "IU"
+  },
+  {
+    "id": 163,
+    "region": "Tabora",
+    "regionCode": "TB",
+    "district": "Kaliua",
+    "districtCode": "AI",
+    "localCouncil": "Kaliua District Council",
+    "localCode": "KAL"
+  },
+  {
+    "id": 164,
+    "region": "Tabora",
+    "regionCode": "TB",
+    "district": "Nzega",
+    "districtCode": "NZ",
+    "localCouncil": "Nzega Town Council",
+    "localCode": "NZ"
+  },
+  {
+    "id": 165,
+    "region": "Tabora",
+    "regionCode": "TB",
+    "district": "Nzega",
+    "districtCode": "NZ",
+    "localCouncil": "Nzega District Council",
+    "localCode": "ZE"
+  },
+  {
+    "id": 166,
+    "region": "Tabora",
+    "regionCode": "TB",
+    "district": "Sikonge",
+    "districtCode": "SK",
+    "localCouncil": "Sikonge District Council",
+    "localCode": "SK"
+  },
+  {
+    "id": 167,
+    "region": "Tabora",
+    "regionCode": "TB",
+    "district": "Urambo",
+    "districtCode": "UR",
+    "localCouncil": "Urambo District Council",
+    "localCode": "UM"
+  },
+  {
+    "id": 168,
+    "region": "Tabora",
+    "regionCode": "TB",
+    "district": "Uyui",
+    "districtCode": "UY",
+    "localCouncil": "Uyui District Council",
+    "localCode": "UY"
+  },
+  {
+    "id": 169,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Tanga",
+    "districtCode": "TG",
+    "localCouncil": "Tanga City Council",
+    "localCode": "TG"
+  },
+  {
+    "id": 170,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Handeni",
+    "districtCode": "HD",
+    "localCouncil": "Handeni Town Council",
+    "localCode": "HD"
+  },
+  {
+    "id": 171,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Handeni",
+    "districtCode": "HD",
+    "localCouncil": "Handeni District Council",
+    "localCode": "HE"
+  },
+  {
+    "id": 172,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Kilindi",
+    "districtCode": "KD",
+    "localCouncil": "Kilindi District Council",
+    "localCode": "KD"
+  },
+  {
+    "id": 173,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Korogwe",
+    "districtCode": "OR",
+    "localCouncil": "Korogwe Town Council",
+    "localCode": "OO"
+  },
+  {
+    "id": 174,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Korogwe",
+    "districtCode": "OR",
+    "localCouncil": "Korogwe District Council",
+    "localCode": "OG"
+  },
+  {
+    "id": 175,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Lushoto",
+    "districtCode": "LS",
+    "localCouncil": "Lushoto District Council",
+    "localCode": "LS"
+  },
+  {
+    "id": 176,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Mkinga",
+    "districtCode": "MKI",
+    "localCouncil": "Mkinga District Council",
+    "localCode": "MKI"
+  },
+  {
+    "id": 177,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Muheza",
+    "districtCode": "MH",
+    "localCouncil": "Muheza District Council",
+    "localCode": "UZ"
+  },
+  {
+    "id": 178,
+    "region": "Tanga",
+    "regionCode": "TA",
+    "district": "Pangani",
+    "districtCode": "PA",
+    "localCouncil": "Pangani District Council",
+    "localCode": "PA"
+  },
+  {
+    "id": 179,
+    "region": "Kaskazini Pemba",
+    "regionCode": "KP",
+    "district": "Micheweni",
+    "districtCode": "MC",
+    "localCouncil": "Micheweni District Council",
+    "localCode": "MC"
+  },
+  {
+    "id": 180,
+    "region": "Kaskazini Pemba",
+    "regionCode": "KP",
+    "district": "Wete",
+    "districtCode": "WE",
+    "localCouncil": "Wete District Council",
+    "localCode": "WE"
+  },
+  {
+    "id": 181,
+    "region": "Kaskazini Unguja",
+    "regionCode": "KU",
+    "district": "Kaskazini A",
+    "districtCode": "KZ",
+    "localCouncil": "Kaskazini A District Council",
+    "localCode": "KZ"
+  },
+  {
+    "id": 182,
+    "region": "Kaskazini Unguja",
+    "regionCode": "KU",
+    "district": "Kaskazini B",
+    "districtCode": "AK",
+    "localCouncil": "Kaskazini B District Council",
+    "localCode": "AZ"
+  },
+  {
+    "id": 183,
+    "region": "Kusini Pemba",
+    "regionCode": "SP",
+    "district": "Chake Chake",
+    "districtCode": "CC",
+    "localCouncil": "Chake Chake District Council",
+    "localCode": "CC"
+  },
+  {
+    "id": 184,
+    "region": "Kusini Pemba",
+    "regionCode": "SP",
+    "district": "Mkoani",
+    "districtCode": "OA",
+    "localCouncil": "Mkoani District Council",
+    "localCode": "OA"
+  },
+  {
+    "id": 185,
+    "region": "Kusini Unguja",
+    "regionCode": "SU",
+    "district": "Kati",
+    "districtCode": "AT",
+    "localCouncil": "Kati District Council",
+    "localCode": "AT"
+  },
+  {
+    "id": 186,
+    "region": "Kusini Unguja",
+    "regionCode": "SU",
+    "district": "Kusini",
+    "districtCode": "US",
+    "localCouncil": "Kusini District Council",
+    "localCode": "UI"
+  },
+  {
+    "id": 187,
+    "region": "Mjini Magharibi",
+    "regionCode": "MM",
+    "district": "Mjini",
+    "districtCode": "MJ",
+    "localCouncil": "Zanzibar City Council",
+    "localCode": "ZA"
+  },
+  {
+    "id": 188,
+    "region": "Mjini Magharibi",
+    "regionCode": "MM",
+    "district": "Magharibi A",
+    "districtCode": "AB",
+    "localCouncil": "Magharibi A Council",
+    "localCode": "GH"
+  },
+  {
+    "id": 189,
+    "region": "Mjini Magharibi",
+    "regionCode": "MM",
+    "district": "Magharibi B",
+    "districtCode": "GH",
+    "localCouncil": "Magharibi B Council",
+    "localCode": "GR"
+  }
+]

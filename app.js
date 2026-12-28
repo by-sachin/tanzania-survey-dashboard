@@ -591,6 +591,17 @@ function bindNotificationUI() {
   });
 }
 
+async function fetchStaticTanzaniaCodes() {
+  try {
+    const res = await fetch('data/tanzania_codes.json?v=20261228a', { cache: 'default' });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : (Array.isArray(data?.codes) ? data.codes : []);
+  } catch {
+    return [];
+  }
+}
+
 async function loadReferenceData() {
   const appsMode = isAppsScriptMode();
   const [prjRes, usrRes, bhRes, cfgRes, codeRes] = await Promise.all([
@@ -598,13 +609,17 @@ async function loadReferenceData() {
     api('/api/users'),
     api('/api/boreholes'),
     api('/api/config'),
-    appsMode ? Promise.resolve({ codes: [] }) : api('/api/codes/tanzania').catch(() => ({ codes: [] })),
+    appsMode
+      ? fetchStaticTanzaniaCodes().then((codes) => ({ codes }))
+      : api('/api/codes/tanzania').catch(() => fetchStaticTanzaniaCodes().then((codes) => ({ codes }))),
   ]);
   state.projects = prjRes.projects;
   state.users = usrRes.users;
   state.boreholes = bhRes.boreholes;
   if (Array.isArray(codeRes?.codes) && codeRes.codes.length) {
     state.tanzaniaCodes = codeRes.codes;
+  } else if (!state.tanzaniaCodes.length) {
+    state.tanzaniaCodes = await fetchStaticTanzaniaCodes();
   }
   state.lastRefLoadedAt = Date.now();
   writeCache('ref', {
@@ -634,12 +649,19 @@ async function loadReferenceData() {
 function getLocationCatalog() {
   const entries = [];
   for (const c of (state.tanzaniaCodes || [])) {
-    entries.push({ region: c.region || '', district: c.district || '', council: c.localCouncil || '' });
+    entries.push({ region: String(c.region || '').trim(), district: String(c.district || '').trim(), council: String(c.localCouncil || '').trim() });
   }
   for (const b of (state.boreholes || [])) {
-    entries.push({ region: b.province || '', district: b.district || '', council: b.municipality || '' });
+    entries.push({ region: String(b.province || '').trim(), district: String(b.district || '').trim(), council: String(b.municipality || '').trim() });
   }
-  return entries;
+  for (const s of [...(state.overviewSurveys || []), ...(state.surveys || [])]) {
+    entries.push({
+      region: String(s.province || s.answers?.province || '').trim(),
+      district: String(s.district || s.answers?.district || '').trim(),
+      council: String(s.municipality || s.answers?.local_municipality || '').trim(),
+    });
+  }
+  return entries.filter((e) => e.region || e.district || e.council);
 }
 
 function populateFilterDropdowns() {
@@ -1065,12 +1087,60 @@ async function loadSurveys() {
 
   const qs = buildSurveyQuery();
   const data = await api(`/api/surveys?${qs.toString()}`);
-  const assigneeFilter = document.getElementById('srv-assigned')?.value || '';
 
-  let rows = data.surveys.map((s) => ({ ...s, assignedTo: findAssigneeForSurvey(s) }));
-  if (assigneeFilter) {
-    rows = rows.filter((s) => s.assignedTo === assigneeFilter);
+  const typeFilter = (document.getElementById('srv-type')?.value || '').trim().toUpperCase();
+  const approvalFilter = (document.getElementById('srv-approval')?.value || '').trim().toLowerCase();
+  const statusFilter = (document.getElementById('srv-status')?.value || '').trim().toLowerCase();
+  const regionFilter = (document.getElementById('srv-province')?.value || '').trim().toLowerCase();
+  const districtFilter = (document.getElementById('srv-district')?.value || '').trim().toLowerCase();
+  const councilFilter = (document.getElementById('srv-council')?.value || '').trim().toLowerCase();
+  const surveyorIdFilter = (document.getElementById('srv-surveyor')?.value || '').trim();
+  const surveyorUser = surveyorIdFilter ? state.users.find((u) => String(u.id) === surveyorIdFilter) : null;
+  const surveyorNameFilter = (surveyorUser?.fullName || '').trim().toLowerCase();
+  const fromFilter = (document.getElementById('srv-from')?.value || '').trim();
+  const toFilter = (document.getElementById('srv-to')?.value || '').trim();
+  const searchFilter = (document.getElementById('srv-search')?.value || '').trim().toLowerCase();
+  const assigneeFilter = (document.getElementById('srv-assigned')?.value || '').trim().toLowerCase();
+
+  let rows = (data.surveys || []).map((s) => ({ ...s, assignedTo: findAssigneeForSurvey(s) }));
+  if (!state.tanzaniaCodes.length) {
+    state.tanzaniaCodes = await fetchStaticTanzaniaCodes();
   }
+  // Keep Region/District/Council options populated even on first load
+  if (document.getElementById('srv-province')?.options.length <= 1) {
+    populateFilterDropdowns();
+  }
+
+  rows = rows.filter((s) => {
+    if (typeFilter && String(s.surveyType || '').toUpperCase() !== typeFilter) return false;
+    if (approvalFilter && String(s.approvalStatus || 'pending').toLowerCase() !== approvalFilter) return false;
+    if (statusFilter && String(s.syncStatus || 'synced').toLowerCase() !== statusFilter) return false;
+    if (assigneeFilter && String(s.assignedTo || '').trim().toLowerCase() !== assigneeFilter) return false;
+
+    const sReg = String(s.province || s.answers?.province || '').trim().toLowerCase();
+    const sDist = String(s.district || s.answers?.district || '').trim().toLowerCase();
+    const sCouncil = String(s.municipality || s.answers?.local_municipality || '').trim().toLowerCase();
+    if (regionFilter && sReg !== regionFilter) return false;
+    if (districtFilter && sDist !== districtFilter) return false;
+    if (councilFilter && sCouncil !== councilFilter) return false;
+
+    if (surveyorNameFilter && String(s.surveyorName || '').trim().toLowerCase() !== surveyorNameFilter) return false;
+
+    if (fromFilter || toFilter) {
+      const rawDate = String(s.submittedAt || '').slice(0, 10);
+      if (fromFilter && (!rawDate || rawDate < fromFilter)) return false;
+      if (toFilter && (!rawDate || rawDate > toFilter)) return false;
+    }
+
+    if (searchFilter) {
+      const hay = [
+        s.surveyId, s.boreholeId, s.boreholeName, s.surveyorName,
+        s.province, s.district, s.municipality, s.assignedTo,
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(searchFilter)) return false;
+    }
+    return true;
+  });
 
   state.surveys = rows;
   document.getElementById('surveys-count').textContent = `${rows.length} survey${rows.length === 1 ? '' : 's'}`;
@@ -3144,9 +3214,16 @@ function compressProfileImageFile(file) {
 async function openMemberLocationsModal(member) {
   if (!state.tanzaniaCodes.length) {
     try {
-      const codeRes = await api('/api/codes/tanzania');
-      state.tanzaniaCodes = codeRes.codes || [];
-    } catch {}
+      if (!isAppsScriptMode()) {
+        const codeRes = await api('/api/codes/tanzania');
+        state.tanzaniaCodes = codeRes.codes || [];
+      }
+      if (!state.tanzaniaCodes.length) {
+        state.tanzaniaCodes = await fetchStaticTanzaniaCodes();
+      }
+    } catch {
+      state.tanzaniaCodes = await fetchStaticTanzaniaCodes();
+    }
   }
 
   const regions = [...new Set(state.tanzaniaCodes.map((c) => c.region))].sort();
