@@ -723,6 +723,7 @@ const SECTION_META = {
   team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
   'form-builder': ['Form Builder', 'Manage versioned Recce and Baseline schemas with conditional logic.', 'Form Builder'],
   admin: ['Sync & OneDrive', 'Configure Survey ID rules, resolve conflicts, and monitor sync activity.', 'Sync & OneDrive'],
+  admins: ['Admin Control', 'Create and manage dashboard administrator accounts and access status.', 'Admin Control'],
   'audit-logs': ['Audit Logs', 'Complete chronological trail of backend logins, logouts, surveys, approvals, and team actions.', 'Audit Logs'],
   updates: ['App Updates', 'Publish new Android APK releases for automatic verified updates on field devices.', 'App Updates'],
 };
@@ -775,6 +776,7 @@ async function switchSection(section) {
   if (section === 'form-builder') await loadFormBuilder();
   if (section === 'boreholes') await loadBoreholes();
   if (section === 'admin') await loadAdmin();
+  if (section === 'admins') await loadAdmins();
   if (section === 'audit-logs') await loadAuditLogs();
   if (section === 'updates') await loadAppUpdates();
 }
@@ -4026,6 +4028,270 @@ document.getElementById('audit-auto-refresh')?.addEventListener('change', (e) =>
     toast('Audit Logs auto-refresh enabled (every 30s).');
   }
 });
+
+// ----- Admin Control -----
+async function loadAdmins(forceRefresh = false) {
+  const tbody = document.querySelector('#admins-table tbody');
+  if (!tbody) return;
+  try {
+    if (forceRefresh || !state.users.length) {
+      const res = await api('/api/users');
+      state.users = res.users || [];
+      state.lastRefLoadedAt = Date.now();
+    }
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:36px;">Could not load admins: ${esc(err.message)}</td></tr>`;
+    return;
+  }
+
+  const adminsAll = state.users.filter((u) => String(u.role || '').toLowerCase() === 'admin');
+  const activeCount = adminsAll.filter((u) => u.active).length;
+  const inactiveCount = adminsAll.length - activeCount;
+  document.getElementById('admins-kpi-total').textContent = adminsAll.length;
+  document.getElementById('admins-kpi-active').textContent = activeCount;
+  document.getElementById('admins-kpi-inactive').textContent = inactiveCount;
+
+  const q = (document.getElementById('admins-search')?.value || '').trim().toLowerCase();
+  const statusFilter = document.getElementById('admins-filter-status')?.value || '';
+  const filtered = adminsAll.filter((a) => {
+    if (statusFilter === 'active' && !a.active) return false;
+    if (statusFilter === 'inactive' && a.active) return false;
+    if (q) {
+      const hay = `${a.fullName} ${a.username} ${a.email || ''} ${a.phone || ''} ${a.address || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:36px;">No administrators match the current filters.</td></tr>';
+    return;
+  }
+
+  const currentUserId = String(state.user?.id || '');
+  tbody.innerHTML = filtered.map((a) => {
+    const isSelf = String(a.id) === currentUserId;
+    const isPrimary = String(a.id) === 'usr-admin';
+    const avatarUrls = a.photoUrl ? getPhotoDisplayUrls(a.photoUrl) : null;
+    const avatarInner = avatarUrls?.primary
+      ? `<img class="member-avatar-img" src="${esc(avatarUrls.primary)}" data-avatar-fb1="${esc(avatarUrls.fallback1)}" data-avatar-fb2="${esc(avatarUrls.fallback2)}" data-avatar-initials="${esc(initials(a.fullName))}" alt="${esc(a.fullName)}" />`
+      : esc(initials(a.fullName));
+    const badges = `${isPrimary ? '<span class="admin-badge admin-badge-primary">Primary</span>' : ''}${isSelf ? '<span class="admin-badge admin-badge-you">You</span>' : ''}`;
+    const createdStr = a.createdAt ? String(a.createdAt).slice(0, 10) : '—';
+    return `<tr>
+      <td>
+        <div class="member-cell">
+          <div class="member-avatar">${avatarInner}</div>
+          <div>
+            <div class="member-name">${esc(a.fullName)}${badges}</div>
+            <div class="member-sub">${a.address ? esc(a.address.slice(0, 34)) : 'Administrator'}</div>
+          </div>
+        </div>
+      </td>
+      <td>
+        <div style="font-size:0.82rem;font-weight:500;">${esc(a.email || '—')}</div>
+        <div class="muted" style="font-size:0.72rem;">@${esc(a.username)}</div>
+      </td>
+      <td>${a.phone ? esc(a.phone) : '<span class="muted">—</span>'}</td>
+      <td>
+        <span class="creator-pill">
+          <svg class="icon icon-sm" style="width:12px;height:12px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+          </svg>
+          ${esc(a.createdBy || 'System')}
+        </span>
+      </td>
+      <td style="font-size:0.78rem;white-space:nowrap;">${esc(createdStr)}</td>
+      <td><span class="pill ${a.active ? 'pill-status-completed' : 'pill-status-failed'}">${a.active ? 'Active' : 'Inactive'}</span></td>
+      <td style="text-align:right;white-space:nowrap;">
+        <button type="button" class="btn-manage" data-admin-manage="${esc(a.id)}">Manage</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  bindAvatarFallbacks(tbody);
+  tbody.querySelectorAll('[data-admin-manage]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = state.users.find((x) => String(x.id) === String(btn.dataset.adminManage));
+      if (target) openAdminModal(target);
+    });
+  });
+}
+
+function openAdminModal(existing = null) {
+  const isEdit = Boolean(existing);
+  const isSelf = isEdit && String(existing.id) === String(state.user?.id || '');
+  const isPrimary = isEdit && String(existing.id) === 'usr-admin';
+  let pendingPhotoBase64 = '';
+  let pendingPhotoType = 'image/jpeg';
+  let removeExistingPhoto = false;
+  const existingPhotoUrls = existing?.photoUrl ? getPhotoDisplayUrls(existing.photoUrl) : null;
+  const hasInitialPhoto = Boolean(existingPhotoUrls?.primary);
+  const initialLetters = initials(existing?.fullName || 'AD');
+
+  document.getElementById('quick-modal-title').textContent = isEdit ? `Manage Admin — ${existing.fullName}` : 'Add Dashboard Admin';
+  document.getElementById('quick-modal-body').innerHTML = `
+    <form id="adm-form" autocomplete="off">
+      <div class="tm-photo-section">
+        <div class="tm-photo-preview" id="adm-photo-preview">
+          ${hasInitialPhoto
+            ? `<img src="${esc(existingPhotoUrls.primary)}" data-avatar-fb1="${esc(existingPhotoUrls.fallback1)}" data-avatar-fb2="${esc(existingPhotoUrls.fallback2)}" data-avatar-initials="${esc(initialLetters)}" alt="${esc(existing?.fullName || 'Admin photo')}" />`
+            : esc(initialLetters)}
+        </div>
+        <div class="tm-photo-meta">
+          <div class="tm-photo-title">Profile Photo</div>
+          <div class="tm-photo-actions">
+            <input id="adm-photo-file" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+            <button type="button" id="adm-photo-pick-btn" class="btn btn-outline btn-xs">${hasInitialPhoto ? 'Change Photo' : 'Upload Photo'}</button>
+            <button type="button" id="adm-photo-remove-btn" class="btn btn-danger-outline btn-xs ${hasInitialPhoto ? '' : 'hidden'}">Remove</button>
+          </div>
+          <div class="tm-photo-hint">JPG, PNG, or WebP · Optional (auto-resized)</div>
+        </div>
+      </div>
+      <div style="padding:8px 10px;border-radius:8px;background:#f3e8ff;color:#5b21b6;font-size:0.75rem;margin-bottom:12px;">
+        <strong>Full Dashboard Access:</strong> Administrators can manage surveys, approvals, boreholes, team members, audit logs, and other admins.
+      </div>
+      <div class="grid-2" style="gap:10px;">
+        <label class="field"><span>Full Name *</span><input id="adm-name" autocomplete="off" required value="${esc(existing?.fullName || '')}" placeholder="Amina Hassan" /></label>
+        <label class="field"><span>Username *</span><input id="adm-user" autocomplete="off" ${isEdit ? 'disabled' : 'required'} value="${esc(existing?.username || '')}" placeholder="admin.amina" /></label>
+      </div>
+      <div class="grid-2" style="gap:10px;">
+        <label class="field"><span>Email *</span><input id="adm-email" autocomplete="off" type="email" required value="${esc(existing?.email || '')}" placeholder="admin@oyugreen.com" /></label>
+        <label class="field"><span>Phone</span><input id="adm-phone" autocomplete="off" value="${esc(existing?.phone || '')}" placeholder="+255 7..." /></label>
+      </div>
+      <label class="field"><span>Address</span><textarea id="adm-address" autocomplete="off" rows="2" maxlength="500" placeholder="Office or residential address...">${esc(existing?.address || '')}</textarea></label>
+      <label class="field"><span>${isEdit ? 'Reset Password (optional, min. 8 chars)' : 'Password * (min. 8 characters)'}</span><input id="adm-pass" autocomplete="new-password" type="password" minlength="8" ${isEdit ? '' : 'required'} placeholder="${isEdit ? 'Leave blank to keep current password' : 'Strong password (min. 8 chars)'}" /></label>
+      ${isEdit ? `
+      <label class="checkbox-pill" style="margin-bottom:14px;${isSelf ? 'opacity:0.6;' : ''}">
+        <input id="adm-active" type="checkbox" ${existing.active ? 'checked' : ''} ${isSelf ? 'disabled' : ''} /> Account Active ${isSelf ? '(cannot deactivate yourself)' : ''}
+      </label>` : ''}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;">
+        ${isEdit && !isSelf && !isPrimary ? '<button type="button" id="adm-delete-btn" class="btn btn-danger-outline btn-sm">Delete / Deactivate</button>' : '<span></span>'}
+        <button class="btn btn-primary" type="submit" id="adm-submit-btn">${isEdit ? 'Save Admin Changes' : 'Create Admin Account'}</button>
+      </div>
+    </form>`;
+
+  const modalBody = document.getElementById('quick-modal-body');
+  bindAvatarFallbacks(modalBody);
+  document.getElementById('quick-modal').classList.remove('hidden');
+
+  const previewEl = document.getElementById('adm-photo-preview');
+  const fileInput = document.getElementById('adm-photo-file');
+  const pickBtn = document.getElementById('adm-photo-pick-btn');
+  const removeBtn = document.getElementById('adm-photo-remove-btn');
+  const nameInput = document.getElementById('adm-name');
+
+  nameInput?.addEventListener('input', () => {
+    if (!previewEl.querySelector('img')) previewEl.textContent = initials(nameInput.value.trim() || 'AD');
+  });
+  pickBtn?.addEventListener('click', () => fileInput?.click());
+  fileInput?.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    try {
+      const processed = await compressProfileImageFile(file);
+      pendingPhotoBase64 = processed.base64;
+      pendingPhotoType = processed.contentType;
+      removeExistingPhoto = false;
+      previewEl.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = processed.dataUrl;
+      img.alt = 'Admin photo preview';
+      previewEl.appendChild(img);
+      pickBtn.textContent = 'Change Photo';
+      removeBtn.classList.remove('hidden');
+    } catch (err) {
+      toast(err.message, true);
+      fileInput.value = '';
+    }
+  });
+  removeBtn?.addEventListener('click', () => {
+    pendingPhotoBase64 = '';
+    removeExistingPhoto = true;
+    if (fileInput) fileInput.value = '';
+    previewEl.textContent = initials(nameInput.value.trim() || 'AD');
+    pickBtn.textContent = 'Upload Photo';
+    removeBtn.classList.add('hidden');
+  });
+
+  document.getElementById('adm-delete-btn')?.addEventListener('click', async () => {
+    if (!confirm(`Delete or deactivate administrator ${existing.fullName}?`)) return;
+    try {
+      const res = await api(`/api/users/${encodeURIComponent(existing.id)}`, { method: 'DELETE' });
+      document.getElementById('quick-modal').classList.add('hidden');
+      toast(res.deactivated ? 'Admin deactivated.' : 'Admin account deleted.');
+      await loadAdmins(true);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  document.getElementById('adm-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = document.getElementById('adm-submit-btn');
+    const origText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = pendingPhotoBase64 ? 'Uploading...' : 'Saving...';
+
+    const payload = {
+      fullName: document.getElementById('adm-name').value.trim(),
+      email: document.getElementById('adm-email').value.trim(),
+      phone: document.getElementById('adm-phone').value.trim(),
+      address: document.getElementById('adm-address').value.trim(),
+      kycStatus: 'Approved',
+      allowedModules: ['All Modules'],
+      assignedProjectIds: state.projects.length ? state.projects.map((p) => p.id) : ['prj-tz-01'],
+    };
+    const pw = document.getElementById('adm-pass').value.trim();
+    if (pw) payload.password = pw;
+    if (pendingPhotoBase64) {
+      payload.photoBase64 = pendingPhotoBase64;
+      payload.photoContentType = pendingPhotoType;
+    } else if (isEdit && removeExistingPhoto) {
+      payload.removePhoto = true;
+    }
+
+    try {
+      if (isEdit) {
+        if (!isSelf) payload.active = document.getElementById('adm-active').checked;
+        const res = await api(`/api/users/${encodeURIComponent(existing.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        if (!res.user && !res.updated) {
+          throw new Error('Admin update not saved. Ensure updated Code.gs is deployed.');
+        }
+        if (isSelf && res.user) {
+          state.user = res.user;
+          document.getElementById('current-user-name').textContent = res.user.fullName;
+        }
+        toast('Administrator updated.');
+      } else {
+        payload.username = document.getElementById('adm-user').value.trim();
+        payload.role = 'admin';
+        const res = await api('/api/users', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        if (!res.user && !res.created) {
+          throw new Error('Admin was not created. Ensure updated Code.gs is deployed.');
+        }
+        toast('New administrator created.');
+      }
+      document.getElementById('quick-modal').classList.add('hidden');
+      await loadAdmins(true);
+    } catch (err) {
+      toast(err.message, true);
+      submitBtn.disabled = false;
+      submitBtn.textContent = origText;
+    }
+  });
+}
+
+document.getElementById('admins-add-btn')?.addEventListener('click', () => openAdminModal(null));
+document.getElementById('admins-refresh-btn')?.addEventListener('click', () => loadAdmins(true));
+document.getElementById('admins-search')?.addEventListener('input', () => loadAdmins(false));
+document.getElementById('admins-filter-status')?.addEventListener('change', () => loadAdmins(false));
 
 async function syncDrivePhotosFromDashboard(reopenSurveyId = '') {
   try {

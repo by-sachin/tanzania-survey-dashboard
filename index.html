@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261228h" />
+  <link rel="stylesheet" href="styles.css?v=20261228i" />
 </head>
 <body>
   <!-- Login View -->
@@ -140,6 +140,12 @@
             <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" />
           </svg>
           Sync &amp; OneDrive
+        </button>
+        <button class="nav-item" data-section="admins">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" />
+          </svg>
+          Admin Control
         </button>
         <button class="nav-item" data-section="audit-logs">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -777,6 +783,87 @@
         </div>
       </section>
 
+      <!-- SECTION 5A: ADMIN CONTROL -->
+      <section id="section-admins" class="section-panel hidden">
+        <div class="team-kpi-grid admins-kpi-grid">
+          <div class="team-kpi-card">
+            <div class="team-kpi-left">
+              <div class="team-kpi-label">Total Admins</div>
+              <div class="team-kpi-val" id="admins-kpi-total">0</div>
+              <div class="team-kpi-sub">Dashboard administrator accounts</div>
+            </div>
+            <div class="team-kpi-icon purple">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+              </svg>
+            </div>
+          </div>
+          <div class="team-kpi-card">
+            <div class="team-kpi-left">
+              <div class="team-kpi-label">Active Admins</div>
+              <div class="team-kpi-val" id="admins-kpi-active">0</div>
+              <div class="team-kpi-sub">Can sign in and manage data</div>
+            </div>
+            <div class="team-kpi-icon teal">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
+              </svg>
+            </div>
+          </div>
+          <div class="team-kpi-card">
+            <div class="team-kpi-left">
+              <div class="team-kpi-label">Inactive Admins</div>
+              <div class="team-kpi-val" id="admins-kpi-inactive">0</div>
+              <div class="team-kpi-sub">Revoked / disabled accounts</div>
+            </div>
+            <div class="team-kpi-icon amber">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:12px;">
+            <div>
+              <h3>Dashboard Administrators</h3>
+              <div class="card-header-sub">Create, update, reset passwords, or deactivate administrator accounts with full dashboard access.</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="admins-refresh-btn" class="btn btn-outline btn-sm">Refresh</button>
+              <button type="button" id="admins-add-btn" class="btn btn-primary btn-sm">+ Add Admin</button>
+            </div>
+          </div>
+
+          <div class="filters-bar" style="flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <input id="admins-search" type="search" placeholder="Search admin name, username, email, phone..." style="flex:1;min-width:220px;" />
+            <select id="admins-filter-status">
+              <option value="">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table id="admins-table" class="surveys-clean-table">
+              <thead>
+                <tr>
+                  <th>ADMIN</th>
+                  <th>USERNAME / EMAIL</th>
+                  <th>PHONE</th>
+                  <th>CREATED BY</th>
+                  <th>CREATED</th>
+                  <th>STATUS</th>
+                  <th style="text-align:right;">ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- SECTION 5B: AUDIT LOGS -->
       <section id="section-audit-logs" class="section-panel hidden">
         <div class="team-kpi-grid audit-kpi-grid">
@@ -1054,6 +1141,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="charts.js?v=20261228c"></script>
   <script defer src="map.js?v=20261228d"></script>
-  <script defer src="app.js?v=20261228af"></script>
+  <script defer src="app.js?v=20261228ag"></script>
 </body>
 </html>
