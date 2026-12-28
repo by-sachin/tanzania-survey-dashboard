@@ -30,6 +30,10 @@ const state = {
   notifAbort: null,
   notifPollTimer: null,
   lastRefLoadedAt: 0,
+  activeSurveyDetail: null,
+  activeSurveySectionKey: null,
+  detailReturnSection: 'surveys',
+  cachedForms: {},
 };
 
 const DASH_CACHE_PREFIX = 'tz_survey_cache_v1_';
@@ -641,17 +645,31 @@ const SECTION_META = {
 
 async function switchSection(section) {
   state.section = section;
+  state.activeSurveyDetail = null;
   document.querySelectorAll('.section-panel').forEach((el) => el.classList.add('hidden'));
   document.getElementById(`section-${section}`).classList.remove('hidden');
   document.querySelectorAll('#main-nav .nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.section === section);
   });
+  const topbar = document.querySelector('header.topbar');
+  if (topbar) topbar.classList.remove('hidden');
   const [title, sub, crumb] = SECTION_META[section];
   document.getElementById('page-title').textContent = title;
   const subEl = document.getElementById('page-subtitle');
   subEl.textContent = sub;
   subEl.classList.toggle('hidden', !sub);
-  document.getElementById('breadcrumb-current').textContent = crumb;
+  const bcCurrent = document.getElementById('breadcrumb-current');
+  if (bcCurrent) {
+    bcCurrent.textContent = crumb;
+    bcCurrent.classList.remove('breadcrumb-link');
+    bcCurrent.onclick = null;
+  }
+  document.getElementById('breadcrumb-sub-sep')?.classList.add('hidden');
+  const bcSub = document.getElementById('breadcrumb-sub');
+  if (bcSub) {
+    bcSub.textContent = '';
+    bcSub.classList.add('hidden');
+  }
 
   const isSurveys = section === 'surveys';
   const isTeam = section === 'team';
@@ -1092,21 +1110,25 @@ async function loadSurveys() {
   });
 }
 
-async function updateSurveyApproval(surveyId, approvalStatus, reviewNotes = '', reopenDetail = false) {
+async function updateSurveyApproval(surveyId, approvalStatus, reviewNotes = '', reopenDetail = false, notesOnly = false) {
   try {
     const res = await api(`/api/surveys/${encodeURIComponent(surveyId)}/approval`, {
       method: 'PATCH',
       body: JSON.stringify({ approvalStatus, reviewNotes }),
     });
-    const label = approvalStatus === 'approved'
-      ? 'Approved'
-      : approvalStatus === 'rejected'
-        ? 'Rejected'
-        : 'reset to Pending Review';
-    toast(`Survey ${surveyId} ${label}.`);
+    if (notesOnly) {
+      toast(`Remarks saved for ${surveyId}.`);
+    } else {
+      const label = approvalStatus === 'approved'
+        ? 'Approved'
+        : approvalStatus === 'rejected'
+          ? 'Rejected'
+          : 'reset to Pending Review';
+      toast(`Survey ${surveyId} ${label}.`);
+    }
     await refreshCurrentSurveyViews();
     if (reopenDetail && res.survey) {
-      openSurveyDetail(res.survey);
+      openSurveyDetail(res.survey, true);
     }
     return res.survey || null;
   } catch (err) {
@@ -1116,16 +1138,210 @@ async function updateSurveyApproval(surveyId, approvalStatus, reviewNotes = '', 
 }
 
 async function refreshCurrentSurveyViews() {
-  if (state.section === 'surveys') {
+  const target = state.activeSurveyDetail ? state.detailReturnSection : state.section;
+  if (target === 'surveys') {
     await loadSurveys();
-  } else if (state.section === 'overview') {
+  } else if (target === 'overview') {
     await loadOverview();
   }
 }
 
+const SECTION_DESCRIPTIONS = {
+  sec_1: 'Identify, locate, and document the borehole before assessment.',
+  sec_2: 'Assess current operational functionality and non-functional duration.',
+  sec_2a: 'Physical inspection of handpump parts, flow rate, maintenance, and operation.',
+  sec_2b: 'Condition assessment of open borehole opening, casing, and required safety work.',
+  sec_3: 'Evaluate community water reliance, alternatives, quality, and hygiene practices.',
+  sec_4: 'Record site access constraints, nearby boreholes, and rehabilitation recommendations.',
+  bl_sec_1: 'Household respondent identity, survey method, and family demographics.',
+  bl_sec_2: 'Primary drinking water source and outage duration for the household.',
+  bl_sec_3: 'Daily water fetching effort, distance, frequency, and household consumption.',
+  bl_sec_4: 'Water boiling habits, stove type, fuel usage, and daily fuel expenditure.',
+  bl_sec_5: 'Waterborne health impacts, attached photos, and beneficiary consent.',
+  bl_sec_6: 'Community representative feedback, water committee, and project agreement.',
+};
+
 function getSurveyFieldSchema(s) {
   if (Array.isArray(s.formSnapshot) && s.formSnapshot.length) return s.formSnapshot;
   return null;
+}
+
+async function loadFormSchemaForSurvey(s) {
+  const snapshot = getSurveyFieldSchema(s);
+  if (snapshot) return snapshot;
+  const type = String(s.surveyType || 'RECCE').toUpperCase();
+  if (state.cachedForms[type]?.length) return state.cachedForms[type];
+
+  const staticPath = type === 'BASELINE' ? 'data/forms/baseline_v2.json' : 'data/forms/recce_v2.json';
+  try {
+    const r = await fetch(staticPath, { cache: 'force-cache' });
+    if (r.ok) {
+      const fields = await r.json();
+      if (Array.isArray(fields) && fields.length) {
+        state.cachedForms[type] = fields;
+        return fields;
+      }
+    }
+  } catch {}
+
+  try {
+    const formRes = await api(`/api/forms?type=${encodeURIComponent(type)}`);
+    const active = (formRes.forms || []).find((f) => f.isActive) || formRes.forms?.[0];
+    if (active?.fields?.length) {
+      state.cachedForms[type] = active.fields;
+      return active.fields;
+    }
+  } catch {}
+  return [];
+}
+
+function isFormFieldVisible(field, answers) {
+  if (!field || !field.showIf) return true;
+  const evalCond = (cond) => {
+    if (!cond) return true;
+    if (Array.isArray(cond.all)) return cond.all.every(evalCond);
+    if (Array.isArray(cond.any)) return cond.any.some(evalCond);
+    const actual = answers?.[cond.fieldId];
+    const actualStr = Array.isArray(actual) ? actual.join(', ') : String(actual ?? '');
+    const expected = String(cond.value ?? '');
+    switch (cond.operator) {
+      case 'eq': return actualStr === expected;
+      case 'neq': return actualStr !== expected;
+      case 'in': return Array.isArray(cond.values) && cond.values.map(String).includes(actualStr);
+      case 'includes':
+        if (Array.isArray(actual)) return actual.map(String).includes(expected);
+        return actualStr.split(',').map((x) => x.trim()).includes(expected);
+      default: return true;
+    }
+  };
+  return evalCond(field.showIf);
+}
+
+function hasRecordedValue(val) {
+  if (val === null || val === undefined) return false;
+  if (Array.isArray(val)) return val.length > 0;
+  return String(val).trim() !== '';
+}
+
+function computeSurveyScore(s, schema) {
+  const explicit = s.answers?.score ?? s.answers?.total_score;
+  if (explicit !== undefined && explicit !== null && String(explicit).trim() !== '') {
+    return explicit;
+  }
+  if (!Array.isArray(schema) || !schema.length) return 0;
+  const answers = s.answers || {};
+  let total = 0;
+  for (const f of schema) {
+    if (!f || f.type === 'section') continue;
+    if (!isFormFieldVisible(f, answers)) continue;
+    const val = answers[f.id];
+    if (!hasRecordedValue(val)) continue;
+    if (f.scoreMap && typeof f.scoreMap === 'object') {
+      const k = String(val);
+      if (f.scoreMap[k] !== undefined) total += Number(f.scoreMap[k]) || 0;
+    } else if (typeof f.score === 'number') {
+      total += f.score;
+    }
+  }
+  return total;
+}
+
+function cleanSectionTitle(label) {
+  return String(label || 'Section').replace(/^\s*\d+[A-Z]?\.\s*/i, '').trim() || String(label || 'Section');
+}
+
+function buildSurveySections(s, schema) {
+  const answers = s.answers || {};
+  const photos = Array.isArray(s.photos) ? s.photos : [];
+  const usedKeys = new Set();
+  const sections = [];
+
+  if (Array.isArray(schema) && schema.length) {
+    let current = null;
+    const flush = () => {
+      if (!current || !current.fields.length) return;
+      const recordedCount = current.fields.filter((f) => hasRecordedValue(f.value)).length;
+      if (current.visible || recordedCount > 0) {
+        sections.push({
+          ...current,
+          recordedCount,
+          totalCount: current.fields.length,
+        });
+      }
+      current = null;
+    };
+
+    for (const f of schema) {
+      if (!f || !f.id) continue;
+      if (f.type === 'section') {
+        flush();
+        current = {
+          key: f.id,
+          title: cleanSectionTitle(f.label),
+          fullTitle: f.label,
+          description: SECTION_DESCRIPTIONS[f.id] || 'Verified field parameters recorded for this section.',
+          visible: isFormFieldVisible(f, answers),
+          fields: [],
+        };
+        continue;
+      }
+      if (!current) {
+        current = {
+          key: 'sec_general',
+          title: 'Survey Details',
+          fullTitle: 'Survey Details',
+          description: 'Core details recorded during field survey.',
+          visible: true,
+          fields: [],
+        };
+      }
+      usedKeys.add(f.id);
+      const val = f.type === 'photo'
+        ? (hasRecordedValue(answers[f.id]) ? answers[f.id] : (photos.length && f.id.includes('front') ? 'Attached below' : ''))
+        : answers[f.id];
+      const fieldVisible = isFormFieldVisible(f, answers);
+      if (fieldVisible || hasRecordedValue(val)) {
+        current.fields.push({
+          id: f.id,
+          label: f.label || f.id,
+          type: f.type || 'text',
+          value: val,
+        });
+      }
+    }
+    flush();
+  }
+
+  const extraEntries = Object.entries(answers).filter(([k, v]) => !usedKeys.has(k) && k !== 'score' && k !== 'total_score' && hasRecordedValue(v));
+  if (extraEntries.length) {
+    sections.push({
+      key: 'sec_extra',
+      title: sections.length ? 'Additional Data' : 'Form Responses',
+      fullTitle: sections.length ? 'Additional Recorded Data' : 'Form Responses',
+      description: 'Extra attributes recorded with this submission.',
+      visible: true,
+      fields: extraEntries.map(([k, v]) => ({
+        id: k,
+        label: k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        type: 'text',
+        value: v,
+      })),
+      recordedCount: extraEntries.length,
+      totalCount: extraEntries.length,
+    });
+  }
+
+  return sections;
+}
+
+function fmtSurveyTimestamp(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleString('en-US', {
+    month: 'numeric', day: 'numeric', year: 'numeric',
+    hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true,
+  });
 }
 
 function formatSurveyFieldLabel(key, schemaMap) {
@@ -1163,105 +1379,402 @@ function openRejectSurveyModal(s, fromDetail = false) {
   });
 }
 
-function openSurveyDetail(s) {
+function openRemarksSurveyModal(s) {
   if (!s) return;
-  document.getElementById('modal-title').textContent = `${s.surveyType} Survey — ${s.surveyId}`;
+  document.getElementById('quick-modal-title').textContent = `Add Remarks — ${s.boreholeId}`;
+  document.getElementById('quick-modal-body').innerHTML = `
+    <form id="remarks-survey-form">
+      <p class="small muted" style="margin-top:0;">
+        Record admin review remarks for <strong>${esc(s.surveyId)}</strong> without changing its approval status.
+      </p>
+      <label class="field">
+        <span>Admin Remarks</span>
+        <textarea id="admin-remarks-input" rows="4" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:0.85rem;user-select:text;" placeholder="Enter verification remarks, follow-up notes, or observations...">${esc(s.reviewNotes || '')}</textarea>
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="quick-modal">Cancel</button>
+        <button type="submit" class="sd-btn sd-btn-remarks">Save Remarks</button>
+      </div>
+    </form>
+  `;
+  const modal = document.getElementById('quick-modal');
+  modal.classList.remove('hidden');
+  modal.querySelector('[data-close-modal="quick-modal"]')?.addEventListener('click', () => modal.classList.add('hidden'));
+  document.getElementById('remarks-survey-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const notes = document.getElementById('admin-remarks-input').value.trim();
+    modal.classList.add('hidden');
+    await updateSurveyApproval(s.surveyId, s.approvalStatus || 'pending', notes, true, true);
+  });
+}
+
+function downloadSurveyPdf(s, sections, totalRecorded, score) {
+  const typeLabel = s.surveyType === 'BASELINE' ? 'Household Baseline' : 'Borehole Recce';
   const apStatus = String(s.approvalStatus || 'pending').toLowerCase();
-  const schema = getSurveyFieldSchema(s) || [];
-  const schemaMap = new Map(schema.filter((f) => f && f.id).map((f) => [f.id, f]));
+  const statusLabel = apStatus === 'approved' ? 'Approved' : apStatus === 'rejected' ? 'Rejected' : 'Submitted';
+  const photoHtml = (s.photos || []).length
+    ? `<div class="pdf-sec"><h3>Field Photographs (${s.photos.length})</h3><div class="pdf-photos">${s.photos.map((p) => `<div class="pdf-photo"><img src="${esc(apiUrl(p.url))}${isAppsScriptMode() ? '' : `?token=${encodeURIComponent(state.token)}`}" /><div class="cap">${esc(p.fileName || 'Photo')}</div></div>`).join('')}</div></div>`
+    : '';
+  const secHtml = sections.map((sec, idx) => `
+    <div class="pdf-sec">
+      <h3>${idx + 1}. ${esc(sec.title)} <span>(${sec.recordedCount} of ${sec.totalCount})</span></h3>
+      <table><tbody>
+        ${sec.fields.map((f) => {
+          const v = Array.isArray(f.value) ? f.value.join(', ') : (hasRecordedValue(f.value) ? String(f.value) : '—');
+          return `<tr><th>${esc(f.label)}</th><td>${esc(v)}</td></tr>`;
+        }).join('')}
+      </tbody></table>
+    </div>
+  `).join('');
 
-  const answersHtml = Object.entries(s.answers || {})
-    .map(([k, v]) => `<dt>${esc(formatSurveyFieldLabel(k, schemaMap))}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : v)}</dd>`)
-    .join('');
-
-  const photosHtml = (s.photos || []).length
-    ? `<div class="photo-grid">${s.photos
-        .map(
-          (p) => `<div class="photo-card">
-            <img src="${esc(apiUrl(p.url))}?token=${encodeURIComponent(state.token)}" alt="${esc(p.fileName)}" />
-            <div><strong>${esc(p.fileName)}</strong><br/><span class="muted">SHA: ${esc((p.sha256 || '').slice(0, 12))}…</span><br/><span class="muted">${esc(p.onedrivePath || '')}</span></div>
-          </div>`
-        )
-        .join('')}</div>`
-    : '<p class="muted small">No photographs attached to this survey.</p>';
-
-  const reviewMeta = s.reviewedBy
-    ? `<span class="muted">${apStatus === 'approved' ? 'Approved' : 'Reviewed'} by <strong>${esc(s.reviewedBy)}</strong>${s.reviewedAt ? ` on ${fmtDate(s.reviewedAt)}` : ''}</span>`
-    : '<span class="muted">Awaiting admin review and approval.</span>';
-
-  document.getElementById('modal-body').innerHTML = `
-    <div class="approval-banner is-${esc(apStatus)}">
-      <div class="approval-banner-meta">
-        <div>${approvalStatusPill(apStatus)}</div>
-        ${reviewMeta}
-        ${s.reviewNotes ? `<div class="small" style="margin-top:2px;"><strong>Notes:</strong> ${esc(s.reviewNotes)}</div>` : ''}
+  const w = window.open('', '_blank', 'width=960,height=780');
+  if (!w) {
+    toast('Allow pop-ups to download/print the PDF report.', true);
+    return;
+  }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><title>${esc(s.boreholeId)} - ${esc(typeLabel)} Report</title>
+  <style>
+    body{font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;margin:28px;font-size:12px;line-height:1.45;}
+    .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #00897b;padding-bottom:12px;margin-bottom:18px;}
+    .head h1{margin:0;font-size:20px;color:#00695c;}
+    .sub{color:#64748b;font-size:11px;margin-top:3px;}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;}
+    .box{border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;background:#f8fafc;}
+    .box h2{margin:0 0 8px;font-size:13px;color:#0f172a;}
+    .row{display:flex;justify-content:space-between;margin:4px 0;gap:10px;}
+    .row span:first-child{color:#64748b;}
+    .pdf-sec{margin-bottom:16px;page-break-inside:avoid;}
+    .pdf-sec h3{margin:0 0 6px;font-size:13px;color:#00796b;border-bottom:1px solid #e2e8f0;padding-bottom:4px;}
+    .pdf-sec h3 span{color:#64748b;font-weight:500;font-size:11px;}
+    table{width:100%;border-collapse:collapse;}
+    th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top;}
+    th{width:42%;background:#f8fafc;font-weight:600;color:#334155;}
+    .pdf-photos{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
+    .pdf-photo{border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;}
+    .pdf-photo img{width:100%;height:180px;object-fit:cover;display:block;}
+    .cap{padding:5px 7px;font-size:10px;color:#475569;}
+    @media print{body{margin:14px;}}
+  </style></head><body>
+    <div class="head">
+      <div><h1>OYU Green — ${esc(typeLabel)} Report</h1><div class="sub">Generated ${esc(new Date().toLocaleString())}</div></div>
+      <div style="text-align:right;"><strong>${esc(s.boreholeId)}</strong><div class="sub">Custom ID: ${esc(s.surveyId)}</div></div>
+    </div>
+    <div class="grid">
+      <div class="box">
+        <h2>Survey Summary</h2>
+        <div class="row"><span>Survey Type</span><strong>${esc(typeLabel)}</strong></div>
+        <div class="row"><span>Status</span><strong>${esc(statusLabel)}</strong></div>
+        <div class="row"><span>Score</span><strong>${esc(score)}</strong></div>
+        <div class="row"><span>Submitted By</span><strong>${esc(s.surveyorName || '—')}</strong></div>
+        <div class="row"><span>Submitted At</span><strong>${esc(fmtSurveyTimestamp(s.submittedAt))}</strong></div>
       </div>
-      <div class="approval-banner-actions">
-        <button type="button" class="btn btn-outline btn-sm" id="detail-edit-btn">Edit Form</button>
-        ${apStatus !== 'approved' ? '<button type="button" class="btn btn-success btn-sm" id="detail-approve-btn">Approve</button>' : ''}
-        ${apStatus !== 'rejected' ? '<button type="button" class="btn btn-danger-outline btn-sm" id="detail-reject-btn">Reject</button>' : ''}
-        ${apStatus !== 'pending' ? '<button type="button" class="btn btn-warning-outline btn-sm" id="detail-reset-btn">Reset to Pending</button>' : ''}
+      <div class="box">
+        <h2>Report Overview</h2>
+        <p style="margin:0 0 8px;">${esc(typeLabel)} recorded for borehole <strong>${esc(s.boreholeId)}</strong> with <strong>${totalRecorded}</strong> parameters verified by field staff. Submission is currently marked as ${esc(statusLabel.toLowerCase())}.</p>
+        <div class="row"><span>Location</span><strong>${esc([s.province, s.district, s.municipality].filter(Boolean).join(' / ') || '—')}</strong></div>
+        <div class="row"><span>GPS</span><strong>${Number(s.latitude || 0).toFixed(6)}, ${Number(s.longitude || 0).toFixed(6)} (±${Number(s.gpsAccuracy || 0).toFixed(1)}m)</strong></div>
+        ${s.reviewNotes ? `<div style="margin-top:8px;padding:6px 8px;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:6px;"><strong>Remarks:</strong> ${esc(s.reviewNotes)}</div>` : ''}
       </div>
     </div>
+    ${secHtml}
+    ${photoHtml}
+    <script>window.addEventListener('load', () => { setTimeout(() => window.print(), 300); });</script>
+  </body></html>`);
+  w.document.close();
+}
 
-    <div id="detail-mini-map" class="gis-map-mini"></div>
-    <div class="muted small mt-2" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-      <span>GPS: <code>${Number(s.latitude || 0).toFixed(6)}, ${Number(s.longitude || 0).toFixed(6)}</code> (±${Number(s.gpsAccuracy || 0).toFixed(1)}m)</span>
-      <span>Distance from borehole: <strong>${Number(s.distanceMeters || 0).toFixed(1)} m</strong></span>
+function renderSurveyDetailPage(s, schema) {
+  const container = document.getElementById('section-survey-detail');
+  if (!container || !s) return;
+
+  const apStatus = String(s.approvalStatus || 'pending').toLowerCase();
+  const statusLabel = apStatus === 'approved' ? 'Approved' : apStatus === 'rejected' ? 'Rejected' : 'Submitted';
+  const typeLabel = s.surveyType === 'BASELINE' ? 'Household Baseline' : 'Borehole Recce';
+  const pdfBtnLabel = s.surveyType === 'BASELINE' ? 'Download Baseline PDF' : 'Download Recce PDF';
+
+  const sections = buildSurveySections(s, schema);
+  const totalRecorded = sections.reduce((sum, sec) => sum + sec.recordedCount, 0);
+  const score = computeSurveyScore(s, schema);
+
+  if (
+    !state.activeSurveySectionKey ||
+    (state.activeSurveySectionKey !== '__all__' && !sections.some((sec) => sec.key === state.activeSurveySectionKey))
+  ) {
+    state.activeSurveySectionKey = sections[0]?.key || '__all__';
+  }
+  const activeKey = state.activeSurveySectionKey;
+  const isAll = activeKey === '__all__';
+  const visibleSections = isAll ? sections : sections.filter((sec) => sec.key === activeKey);
+
+  const checkSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>';
+
+  const stepperHtml = sections.map((sec, idx) => `
+    <button type="button" class="sd-step-pill ${!isAll && activeKey === sec.key ? 'active' : ''}" data-sd-sec="${esc(sec.key)}">
+      ${checkSvg}
+      <span>${esc(sec.title)}</span>
+      <span class="sd-step-count">${sec.recordedCount}</span>
+    </button>
+    ${idx < sections.length - 1 ? '<span class="sd-step-arrow" aria-hidden="true">&rarr;</span>' : ''}
+  `).join('');
+
+  const dataCardsHtml = visibleSections.length
+    ? visibleSections.map((sec) => {
+        const secNum = sections.findIndex((x) => x.key === sec.key) + 1;
+        const fieldsHtml = sec.fields.map((f) => {
+          const isWide = f.type === 'textarea' || f.type === 'multiselect' || (Array.isArray(f.value) && f.value.length > 2);
+          const hasVal = hasRecordedValue(f.value);
+          const display = hasVal ? (Array.isArray(f.value) ? f.value.join(', ') : String(f.value)) : '—';
+          return `
+            <div class="sd-param-item ${isWide ? 'is-wide' : ''}">
+              <div class="sd-param-label">${esc(f.label)}</div>
+              <div class="sd-param-val ${hasVal ? '' : 'is-empty'}">${esc(display)}</div>
+            </div>`;
+        }).join('');
+        return `
+          <div class="sd-card">
+            <div class="sd-data-head">
+              <div>
+                <div class="sd-eyebrow sd-eyebrow-teal">Section ${secNum} Data</div>
+                <h3 class="sd-data-title">${esc(sec.title)}</h3>
+                <p class="sd-data-sub">${esc(sec.description)}</p>
+              </div>
+              <span class="sd-count-pill">${sec.recordedCount} of ${sec.totalCount} parameters recorded</span>
+            </div>
+            <div class="sd-param-grid">${fieldsHtml || '<p class="muted small">No parameters recorded in this section.</p>'}</div>
+          </div>`;
+      }).join('')
+    : `<div class="sd-card"><p class="muted small" style="margin:0;">No form responses recorded for this survey.</p></div>`;
+
+  const photos = Array.isArray(s.photos) ? s.photos : [];
+  const photosCardHtml = photos.length
+    ? `
+      <div class="sd-card">
+        <div class="sd-data-head">
+          <div>
+            <div class="sd-eyebrow sd-eyebrow-teal">Field Media</div>
+            <h3 class="sd-data-title">Attached Photographs</h3>
+            <p class="sd-data-sub">GPS-stamped images uploaded from the field device.</p>
+          </div>
+          <span class="sd-count-pill">${photos.length} photo${photos.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="sd-photo-grid">
+          ${photos.map((p) => {
+            const imgUrl = `${apiUrl(p.url)}${isAppsScriptMode() ? '' : `?token=${encodeURIComponent(state.token)}`}`;
+            return `
+              <div class="sd-photo-card">
+                <img src="${esc(imgUrl)}" alt="${esc(p.fileName || 'Survey photo')}" data-sd-photo="${esc(imgUrl)}" loading="lazy" />
+                <div class="sd-photo-meta">
+                  <strong>${esc(p.fileName || 'Photo')}</strong>
+                  ${p.sha256 ? `<span>SHA: ${esc(String(p.sha256).slice(0, 12))}…</span>` : ''}
+                </div>
+              </div>`;
+          }).join('')}
+        </div>
+      </div>`
+    : '';
+
+  const locationStr = [s.province, s.district, s.municipality].filter(Boolean).join(' / ') || '—';
+
+  container.innerHTML = `
+    <div class="sd-page">
+      <div class="sd-action-bar">
+        <button type="button" class="sd-btn-back" id="sd-back-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+          Back to List
+        </button>
+        <div class="sd-actions">
+          <button type="button" class="sd-btn sd-btn-edit" id="sd-edit-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+            Edit Survey
+          </button>
+          <button type="button" class="sd-btn sd-btn-pdf" id="sd-pdf-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            ${esc(pdfBtnLabel)}
+          </button>
+          ${apStatus !== 'approved' ? `
+            <button type="button" class="sd-btn sd-btn-approve" id="sd-approve-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+              Approve Survey
+            </button>` : ''}
+          ${apStatus !== 'rejected' ? `
+            <button type="button" class="sd-btn sd-btn-reject" id="sd-reject-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>
+              Reject Survey
+            </button>` : ''}
+          ${apStatus !== 'pending' ? `
+            <button type="button" class="sd-btn sd-btn-reset" id="sd-reset-btn">
+              Reset Status
+            </button>` : ''}
+          <button type="button" class="sd-btn sd-btn-remarks" id="sd-remarks-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Add Remarks
+          </button>
+        </div>
+      </div>
+
+      <div class="sd-top-grid">
+        <div class="sd-card">
+          <h3 class="sd-card-title">Survey Summary</h3>
+          <div class="sd-summary-block">
+            <div class="sd-eyebrow">Borehole</div>
+            <div class="sd-bh-id">${esc(s.boreholeId || '—')}</div>
+            <div class="sd-custom-id-pill">Custom ID: ${esc(s.surveyId || '—')}</div>
+          </div>
+          <div class="sd-summary-block">
+            <div class="sd-eyebrow">Survey Type</div>
+            <div class="sd-survey-type-val">${esc(typeLabel)}</div>
+          </div>
+          <hr class="sd-divider" />
+          <div class="sd-kv-row">
+            <span class="sd-kv-label">Status</span>
+            <span class="sd-status-pill is-${esc(apStatus)}">${esc(statusLabel)}</span>
+          </div>
+          <div class="sd-kv-row">
+            <span class="sd-kv-label">Score</span>
+            <span class="sd-score-val">${esc(score)}</span>
+          </div>
+          <hr class="sd-divider" />
+          <div class="sd-meta-item">
+            <svg class="sd-meta-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <div>
+              <div class="sd-eyebrow">Submitted By</div>
+              <div class="sd-meta-val">${esc(s.surveyorName || '—')}</div>
+            </div>
+          </div>
+          <div class="sd-meta-item">
+            <svg class="sd-meta-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <div>
+              <div class="sd-eyebrow">Submitted At</div>
+              <div class="sd-meta-val">${esc(fmtSurveyTimestamp(s.submittedAt))}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sd-card">
+          <h3 class="sd-card-title">Report Overview</h3>
+          <p class="sd-overview-text">
+            ${esc(typeLabel)} recorded for borehole <strong>${esc(s.boreholeId || '—')}</strong> with <strong>${totalRecorded}</strong> parameters verified by field staff. Submission is currently marked as ${esc(statusLabel.toLowerCase())}.
+          </p>
+          <div class="sd-overview-meta">
+            <span>Location: <strong>${esc(locationStr)}</strong></span>
+            <span>GPS: <code>${Number(s.latitude || 0).toFixed(6)}, ${Number(s.longitude || 0).toFixed(6)}</code> (±${Number(s.gpsAccuracy || 0).toFixed(1)}m)</span>
+            <span>Distance: <strong>${Number(s.distanceMeters || 0).toFixed(1)}m</strong></span>
+            ${s.reviewedBy ? `<span>Reviewed by: <strong>${esc(s.reviewedBy)}</strong></span>` : ''}
+          </div>
+          ${s.reviewNotes ? `<div class="sd-remarks-box"><strong>Admin Remarks</strong>${esc(s.reviewNotes)}</div>` : ''}
+          <div id="detail-mini-map" class="sd-mini-map"></div>
+        </div>
+      </div>
+
+      <div class="sd-card">
+        <div class="sd-sections-head">
+          <div>
+            <div class="sd-eyebrow">Survey Sections</div>
+            <p class="sd-sections-sub">Click any section below to inspect the exact step data submitted by field staff</p>
+          </div>
+          <button type="button" class="sd-all-btn ${isAll ? 'active' : ''}" id="sd-all-sections-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            All Sections (${totalRecorded})
+          </button>
+        </div>
+        <div class="sd-stepper">${stepperHtml}</div>
+      </div>
+
+      ${dataCardsHtml}
+      ${photosCardHtml}
     </div>
-
-    <div class="modal-section-title">Submission Metadata</div>
-    <dl class="detail-kv">
-      <dt>Survey ID</dt><dd><strong>${esc(s.surveyId)}</strong></dd>
-      <dt>Idempotency Key</dt><dd><code>${esc(s.idempotencyKey)}</code></dd>
-      <dt>Form Version</dt><dd>v${s.formVersion}</dd>
-      <dt>Borehole</dt><dd>${esc(s.boreholeId)} — ${esc(s.boreholeName)}</dd>
-      <dt>Location</dt><dd>${esc(s.province)} / ${esc(s.district)} / ${esc(s.municipality)}</dd>
-      <dt>Created By / Device</dt><dd>${esc(s.surveyorName)} (${esc(s.deviceId)})</dd>
-      <dt>Sync Status</dt><dd>${syncBadge(s.syncStatus)} ${s.syncError ? `<span class="small" style="color:var(--danger);">${esc(s.syncError)}</span>` : ''}</dd>
-      ${s.editedBy ? `<dt>Last Edited By</dt><dd>${esc(s.editedBy)}${s.updatedAt ? ` · ${fmtDate(s.updatedAt)}` : ''}</dd>` : ''}
-      <dt>OneDrive Path</dt><dd><code>${esc(s.onedrivePath || '—')}</code></dd>
-    </dl>
-
-    <div class="modal-section-title">Form Responses</div>
-    <dl class="detail-kv">${answersHtml || '<dt>—</dt><dd>No answers recorded</dd>'}</dl>
-
-    <div class="modal-section-title">Photographs (${(s.photos || []).length})</div>
-    ${photosHtml}
   `;
 
-  document.getElementById('detail-modal').classList.remove('hidden');
-
-  document.getElementById('detail-edit-btn')?.addEventListener('click', () => {
-    document.getElementById('detail-modal').classList.add('hidden');
+  document.getElementById('sd-back-btn')?.addEventListener('click', () => {
+    switchSection(state.detailReturnSection || 'surveys');
+  });
+  document.getElementById('sd-edit-btn')?.addEventListener('click', () => {
     openEditSurveyModal(s, true);
   });
-  document.getElementById('detail-approve-btn')?.addEventListener('click', async () => {
-    await updateSurveyApproval(s.surveyId, 'approved', '', true);
+  document.getElementById('sd-pdf-btn')?.addEventListener('click', () => {
+    downloadSurveyPdf(s, sections, totalRecorded, score);
   });
-  document.getElementById('detail-reject-btn')?.addEventListener('click', () => {
+  document.getElementById('sd-approve-btn')?.addEventListener('click', async () => {
+    await updateSurveyApproval(s.surveyId, 'approved', s.reviewNotes || '', true);
+  });
+  document.getElementById('sd-reject-btn')?.addEventListener('click', () => {
     openRejectSurveyModal(s, true);
   });
-  document.getElementById('detail-reset-btn')?.addEventListener('click', async () => {
-    await updateSurveyApproval(s.surveyId, 'pending', '', true);
+  document.getElementById('sd-reset-btn')?.addEventListener('click', async () => {
+    await updateSurveyApproval(s.surveyId, 'pending', s.reviewNotes || '', true);
+  });
+  document.getElementById('sd-remarks-btn')?.addEventListener('click', () => {
+    openRemarksSurveyModal(s);
+  });
+  document.getElementById('sd-all-sections-btn')?.addEventListener('click', () => {
+    state.activeSurveySectionKey = '__all__';
+    renderSurveyDetailPage(s, schema);
+  });
+  container.querySelectorAll('[data-sd-sec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeSurveySectionKey = btn.dataset.sdSec;
+      renderSurveyDetailPage(s, schema);
+    });
+  });
+  container.querySelectorAll('[data-sd-photo]').forEach((img) => {
+    img.addEventListener('click', () => window.open(img.dataset.sdPhoto, '_blank', 'noopener'));
   });
 
   const refBh = state.boreholes.find((b) => b.boreholeId === s.boreholeId);
   setTimeout(() => {
-    window.GisMap.renderSurveyDetailMap('detail-mini-map', s, refBh);
-  }, 50);
+    const mapEl = document.getElementById('detail-mini-map');
+    if (mapEl && window.GisMap?.renderSurveyDetailMap) {
+      window.GisMap.renderSurveyDetailMap('detail-mini-map', s, refBh);
+    }
+  }, 60);
+}
+
+async function openSurveyDetail(s, preserveSection = false) {
+  if (!s) return;
+  document.getElementById('detail-modal')?.classList.add('hidden');
+  if (!state.activeSurveyDetail) {
+    state.detailReturnSection = state.section && state.section !== 'survey-detail' ? state.section : 'surveys';
+  }
+  state.activeSurveyDetail = s;
+  if (!preserveSection) state.activeSurveySectionKey = null;
+
+  document.querySelectorAll('.section-panel').forEach((el) => el.classList.add('hidden'));
+  document.getElementById('section-survey-detail')?.classList.remove('hidden');
+  document.querySelector('header.topbar')?.classList.add('hidden');
+  document.querySelectorAll('#main-nav .nav-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.section === 'surveys');
+  });
+
+  const bcCurrent = document.getElementById('breadcrumb-current');
+  if (bcCurrent) {
+    bcCurrent.textContent = 'Surveys';
+    bcCurrent.classList.add('breadcrumb-link');
+    bcCurrent.onclick = () => switchSection('surveys');
+  }
+  document.getElementById('breadcrumb-sub-sep')?.classList.remove('hidden');
+  const bcSub = document.getElementById('breadcrumb-sub');
+  if (bcSub) {
+    bcSub.textContent = s.surveyId || s.boreholeId || 'Survey Detail';
+    bcSub.classList.remove('hidden');
+  }
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  const type = String(s.surveyType || 'RECCE').toUpperCase();
+  const initialSchema = getSurveyFieldSchema(s) || state.cachedForms[type] || [];
+  renderSurveyDetailPage(s, initialSchema);
+
+  if (!initialSchema.length) {
+    const loaded = await loadFormSchemaForSurvey(s);
+    if (state.activeSurveyDetail?.surveyId === s.surveyId && loaded.length) {
+      renderSurveyDetailPage(s, loaded);
+    }
+  }
 }
 
 async function openEditSurveyModal(s, reopenDetail = false) {
   if (!s) return;
-  let schema = getSurveyFieldSchema(s);
-  if (!schema) {
-    try {
-      const formRes = await api(`/api/forms?type=${encodeURIComponent(s.surveyType)}`);
-      const active = (formRes.forms || []).find((f) => f.isActive) || formRes.forms?.[0];
-      if (active?.fields?.length) schema = active.fields;
-    } catch {}
-  }
+  const schema = await loadFormSchemaForSurvey(s);
 
   const answers = { ...(s.answers || {}) };
   const usedKeys = new Set();
@@ -1487,7 +2000,7 @@ async function openEditSurveyModal(s, reopenDetail = false) {
       toast(`Survey ${s.surveyId} updated.`);
       await refreshCurrentSurveyViews();
       if (reopenDetail && res.survey) {
-        openSurveyDetail(res.survey);
+        openSurveyDetail(res.survey, true);
       }
     } catch (err) {
       toast(err.message, true);

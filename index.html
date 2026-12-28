@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261228c" />
+  <link rel="stylesheet" href="styles.css?v=20261228d" />
 </head>
 <body>
   <!-- Login View -->
@@ -184,6 +184,8 @@
         </button>
         <span>&rsaquo;</span>
         <span id="breadcrumb-current" class="breadcrumb-current">Overview</span>
+        <span id="breadcrumb-sub-sep" class="hidden">&rsaquo;</span>
+        <span id="breadcrumb-sub" class="breadcrumb-current hidden"></span>
       </div>
 
       <header class="topbar">
@@ -519,6 +521,9 @@
           </div>
         </div>
       </section>
+
+      <!-- SECTION 2B: FULL-PAGE SURVEY DETAIL VIEW -->
+      <section id="section-survey-detail" class="section-panel hidden"></section>
 
       <!-- SECTION 3: BOREHOLES & GIS MAP -->
       <section id="section-boreholes" class="section-panel hidden">
@@ -934,6 +939,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="charts.js?v=20261228a"></script>
   <script defer src="map.js?v=20261228b"></script>
-  <script defer src="app.js?v=20261228m"></script>
+  <script defer src="app.js?v=20261228n"></script>
 </body>
 </html>
