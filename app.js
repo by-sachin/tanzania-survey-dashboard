@@ -79,6 +79,18 @@ function hydrateStateFromCache() {
 const GOOGLE_DRIVE_API_URL = 'https://script.google.com/macros/s/AKfycbzUJTahRU0XmKTsDysRFuOZkmTDhW7UPw7nYecqAMwSyd9IhtaMQjaVMXamUFEbnqF1/exec';
 
 const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+function isTrustedApiBase(url) {
+  try {
+    const parsed = new URL(url);
+    if (isLocalHost && ['localhost', '127.0.0.1'].includes(parsed.hostname)) return true;
+    return parsed.protocol === 'https:' &&
+      ['script.google.com', 'script.googleusercontent.com'].includes(parsed.hostname) &&
+      parsed.pathname.startsWith('/macros/');
+  } catch {
+    return false;
+  }
+}
+
 function resolveApiBase() {
   try {
     if (!isLocalHost && GOOGLE_DRIVE_API_URL) {
@@ -88,15 +100,17 @@ function resolveApiBase() {
     const qp = params.get('api');
     if (qp) {
       const cleaned = qp.trim().replace(/\/+$/, '');
-      localStorage.setItem('tz_survey_api_url', cleaned);
+      if (isTrustedApiBase(cleaned)) {
+        localStorage.setItem('tz_survey_api_url', cleaned);
+      }
       params.delete('api');
       const nextUrl = window.location.pathname + (params.toString() ? `?${params.toString()}` : '') + window.location.hash;
       window.history.replaceState({}, '', nextUrl);
-      return cleaned;
+      if (isTrustedApiBase(cleaned)) return cleaned;
     }
     if (!isLocalHost) {
       const saved = (localStorage.getItem('tz_survey_api_url') || '').trim().replace(/\/+$/, '');
-      if (saved) return saved;
+      if (saved && isTrustedApiBase(saved)) return saved;
     }
   } catch {}
   return '';
@@ -137,6 +151,7 @@ async function callAppsScript(action, payload = {}, method = 'POST') {
 }
 
 const esc = (s) => window.Charts.escapeHtml(s);
+const safeUrl = (u) => (window.Charts.safeUrl ? window.Charts.safeUrl(u) : '');
 
 function toast(msg, isError = false) {
   const el = document.getElementById('global-toast');
@@ -249,9 +264,41 @@ async function loadLoginStats() {
   } catch {}
 }
 
-// ----- Auth -----
+// ----- Auth & Session Idle Timeout -----
+const SESSION_IDLE_MS = 60 * 60 * 1000; // 60 minutes
+let idleTimeoutTimer = null;
+let idleListenersBound = false;
+
+function resetIdleTimer() {
+  clearTimeout(idleTimeoutTimer);
+  if (!state.token) return;
+  idleTimeoutTimer = setTimeout(() => {
+    if (state.token) {
+      toast('Signed out after 60 minutes of inactivity for security.', true);
+      logout();
+    }
+  }, SESSION_IDLE_MS);
+}
+
+function bindIdleMonitor() {
+  if (idleListenersBound) return;
+  idleListenersBound = true;
+  ['mousemove', 'keydown', 'click', 'touchstart'].forEach((evt) => {
+    document.addEventListener(evt, resetIdleTimer, { passive: true });
+  });
+}
+
 function logout() {
+  const prevToken = state.token;
+  clearTimeout(idleTimeoutTimer);
   stopNotificationStream();
+  if (prevToken && isAppsScriptMode() && API_BASE) {
+    fetch(API_BASE, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'logout', token: prevToken }),
+    }).catch(() => {});
+  }
   state.token = '';
   state.user = null;
   state.notifications = [];
@@ -260,8 +307,11 @@ function logout() {
   renderNotifications();
   localStorage.removeItem('tz_survey_token');
   localStorage.removeItem('tz_survey_user');
+  localStorage.removeItem('oyu_gh_publish_token');
   clearDashCache();
   state.lastRefLoadedAt = 0;
+  const pwEl = document.getElementById('login-password');
+  if (pwEl) pwEl.value = '';
   document.getElementById('notif-dropdown')?.classList.add('hidden');
   document.getElementById('app-shell').classList.add('hidden');
   document.getElementById('login-view').classList.remove('hidden');
@@ -273,6 +323,17 @@ async function initApp() {
     logout();
     return;
   }
+  if (state.user && String(state.user.role || '').toLowerCase() !== 'admin') {
+    logout();
+    const errEl = document.getElementById('login-error');
+    if (errEl) {
+      errEl.textContent = 'Access denied. This dashboard is restricted to administrators.';
+      errEl.classList.remove('hidden');
+    }
+    return;
+  }
+  bindIdleMonitor();
+  resetIdleTimer();
   document.getElementById('login-view').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
   const fullName = state.user?.fullName || 'User';
@@ -1262,7 +1323,7 @@ function extractDriveFileId(url) {
 }
 
 function getPhotoDisplayUrls(rawUrl) {
-  const clean = String(rawUrl || '').trim();
+  const clean = safeUrl(String(rawUrl || '').trim());
   if (!clean) return { openUrl: '', primary: '', fallback1: '', fallback2: '' };
   const resolved = /^https?:\/\//i.test(clean)
     ? clean
@@ -1270,13 +1331,13 @@ function getPhotoDisplayUrls(rawUrl) {
   const driveId = extractDriveFileId(resolved);
   if (driveId) {
     return {
-      openUrl: resolved,
-      primary: `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200`,
-      fallback1: `https://lh3.googleusercontent.com/d/${driveId}=w1200`,
-      fallback2: `https://drive.google.com/uc?export=view&id=${driveId}`,
+      openUrl: safeUrl(resolved),
+      primary: `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1200`,
+      fallback1: `https://lh3.googleusercontent.com/d/${encodeURIComponent(driveId)}=w1200`,
+      fallback2: `https://drive.google.com/uc?export=view&id=${encodeURIComponent(driveId)}`,
     };
   }
-  return { openUrl: resolved, primary: resolved, fallback1: '', fallback2: '' };
+  return { openUrl: safeUrl(resolved), primary: safeUrl(resolved), fallback1: '', fallback2: '' };
 }
 
 function parseUrlList(val) {
@@ -1521,7 +1582,8 @@ function downloadSurveyPdf(s, sections, totalRecorded, score) {
     toast('Allow pop-ups to download/print the PDF report.', true);
     return;
   }
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><title>${esc(s.boreholeId)} - ${esc(typeLabel)} Report</title>
+  try { w.opener = null; } catch {}
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8" /><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline';" /><title>${esc(s.boreholeId)} - ${esc(typeLabel)} Report</title>
   <style>
     body{font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;margin:28px;font-size:12px;line-height:1.45;}
     .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #00897b;padding-bottom:12px;margin-bottom:18px;}
@@ -1567,9 +1629,9 @@ function downloadSurveyPdf(s, sections, totalRecorded, score) {
     </div>
     ${secHtml}
     ${photoHtml}
-    <script>window.addEventListener('load', () => { setTimeout(() => window.print(), 400); });</script>
   </body></html>`);
   w.document.close();
+  try { w.addEventListener('load', () => setTimeout(() => w.print(), 400)); } catch {}
 }
 
 function renderInlinePhotoHtml(rawUrl, altText) {
@@ -3345,12 +3407,25 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
       try { json = JSON.parse(text); } catch {}
       if (!res.ok) throw new Error(json?.error || `Login failed (HTTP ${res.status})`);
     }
+    if (String(json?.user?.role || '').toLowerCase() !== 'admin') {
+      if (json?.token && isAppsScriptMode() && API_BASE) {
+        fetch(API_BASE, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'logout', token: json.token }),
+        }).catch(() => {});
+      }
+      throw new Error('Access denied. This dashboard is restricted to administrators. Surveyors should use the AQWA Tanzania mobile app.');
+    }
     state.token = json.token;
     state.user = json.user;
     localStorage.setItem('tz_survey_token', json.token);
     localStorage.setItem('tz_survey_user', JSON.stringify(json.user));
+    document.getElementById('login-password').value = '';
     await initApp();
   } catch (err) {
+    const pwEl = document.getElementById('login-password');
+    if (pwEl) pwEl.value = '';
     errEl.textContent = err.message;
     errEl.classList.remove('hidden');
   }

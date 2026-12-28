@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://drive.google.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://tile.openstreetmap.org https://server.arcgisonline.com https://services.arcgisonline.com https://*.openstreetmap.org; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.github.com https://raw.githubusercontent.com https://tile.openstreetmap.org https://server.arcgisonline.com https://services.arcgisonline.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Oyu Green Tanzania Dashboard</title>
   <link rel="icon" type="image/png" href="assets/oyu_green_icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -816,10 +817,10 @@
                 </div>
                 <div class="muted" style="font-size:0.72rem;margin-top:6px;line-height:1.45;">
                   <strong>Easiest (1-click):</strong> open
-                  <a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=OyuGreen-Dashboard-APK" target="_blank" rel="noopener">Create Classic Token (<code>repo</code> pre-selected)</a>,
+                  <a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=OyuGreen-Dashboard-APK" target="_blank" rel="noopener noreferrer">Create Classic Token (<code>repo</code> pre-selected)</a>,
                   scroll down, click <strong>Generate token</strong>, copy it, and paste above.<br />
                   <em>Fine-grained alternative:</em>
-                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained Tokens</a>
+                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Fine-grained Tokens</a>
                   → <strong>Only select repositories → <code>tanzania-survey-dashboard</code></strong>
                   → <strong>Repository permissions → Contents: Read and write</strong>.
                   Saved only in this browser — never committed or shared.
@@ -930,8 +931,8 @@
   </div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script defer src="charts.js?v=20261228b"></script>
+  <script defer src="charts.js?v=20261228c"></script>
   <script defer src="map.js?v=20261228d"></script>
-  <script defer src="app.js?v=20261228aa"></script>
+  <script defer src="app.js?v=20261228ab"></script>
 </body>
 </html>

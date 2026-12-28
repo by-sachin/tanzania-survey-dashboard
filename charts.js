@@ -20,7 +20,17 @@ window.Charts = {
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;');
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  },
+
+  safeUrl(url) {
+    const clean = String(url ?? '').trim();
+    if (!clean) return '';
+    if (/^https?:\/\//i.test(clean) || (clean.startsWith('/') && !clean.startsWith('//'))) {
+      return clean;
+    }
+    return '';
   },
 
   /**
