@@ -1454,7 +1454,6 @@ function openRejectSurveyModal(s, fromDetail = false) {
   `;
   const modal = document.getElementById('quick-modal');
   modal.classList.remove('hidden');
-  modal.querySelector('[data-close-modal="quick-modal"]')?.addEventListener('click', () => modal.classList.add('hidden'));
   document.getElementById('reject-survey-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const notes = document.getElementById('reject-review-notes').value.trim();
@@ -1483,7 +1482,6 @@ function openRemarksSurveyModal(s) {
   `;
   const modal = document.getElementById('quick-modal');
   modal.classList.remove('hidden');
-  modal.querySelector('[data-close-modal="quick-modal"]')?.addEventListener('click', () => modal.classList.add('hidden'));
   document.getElementById('remarks-survey-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const notes = document.getElementById('admin-remarks-input').value.trim();
@@ -2396,8 +2394,6 @@ async function openDownloadExportModal(defaultFormat = 'csv') {
       </div>
     </form>
   `;
-
-  modal.querySelector('[data-close-modal="quick-modal"]')?.addEventListener('click', () => modal.classList.add('hidden'));
 
   const typeSel = document.getElementById('exp-type');
   const survSel = document.getElementById('exp-surveyor');
@@ -3613,8 +3609,12 @@ document.getElementById('config-form').addEventListener('submit', async (e) => {
   }
 });
 
-document.querySelectorAll('[data-close-modal]').forEach((el) => {
-  el.addEventListener('click', () => document.getElementById(el.dataset.closeModal).classList.add('hidden'));
+// Delegated listener so both static and dynamically injected Cancel/Close buttons and backdrops close modals reliably.
+document.addEventListener('click', (e) => {
+  const closeTrigger = e.target.closest?.('[data-close-modal]');
+  if (!closeTrigger) return;
+  const targetId = closeTrigger.dataset.closeModal;
+  if (targetId) document.getElementById(targetId)?.classList.add('hidden');
 });
 
 // ----- App Updates (Self-hosted APK Releases) -----
