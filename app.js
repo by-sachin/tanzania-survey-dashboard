@@ -2991,7 +2991,7 @@ async function loadTeamMembers() {
     if (from && (m.createdAt || '').slice(0, 10) < from) return false;
     if (to && (m.createdAt || '').slice(0, 10) > to) return false;
     if (q) {
-      const hay = `${m.fullName} ${m.username} ${m.email || ''} ${m.phone || ''}`.toLowerCase();
+      const hay = `${m.fullName} ${m.username} ${m.email || ''} ${m.phone || ''} ${m.address || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -3007,14 +3007,18 @@ async function loadTeamMembers() {
     const memberAsg = state.assignments.filter((a) => a.userId === m.id);
     const mods = Array.isArray(m.allowedModules) && m.allowedModules.length ? m.allowedModules : ['All Modules'];
     const kycColor = m.kycStatus === 'Approved' ? 'var(--text)' : m.kycStatus === 'Rejected' ? 'var(--danger)' : 'var(--warning)';
+    const avatarUrls = m.photoUrl ? getPhotoDisplayUrls(m.photoUrl) : null;
+    const avatarInner = avatarUrls?.primary
+      ? `<img class="member-avatar-img" src="${esc(avatarUrls.primary)}" data-avatar-fb1="${esc(avatarUrls.fallback1)}" data-avatar-fb2="${esc(avatarUrls.fallback2)}" data-avatar-initials="${esc(initials(m.fullName))}" alt="${esc(m.fullName)}" />`
+      : esc(initials(m.fullName));
 
     return `<tr>
       <td>
         <div class="member-cell">
-          <div class="member-avatar">${esc(initials(m.fullName))}</div>
+          <div class="member-avatar">${avatarInner}</div>
           <div>
             <div class="member-name">${esc(m.fullName)}</div>
-            <div class="member-sub">Field Team</div>
+            <div class="member-sub">${m.address ? esc(m.address.slice(0, 34)) : 'Field Team'}</div>
           </div>
         </div>
       </td>
@@ -3075,6 +3079,65 @@ async function loadTeamMembers() {
       const m = state.users.find((x) => x.id === btn.dataset.teamManage);
       if (m) openTeamMemberModal(m);
     });
+  });
+
+  bindAvatarFallbacks(tbody);
+}
+
+function bindAvatarFallbacks(root) {
+  if (!root) return;
+  root.querySelectorAll('img[data-avatar-initials]').forEach((img) => {
+    img.addEventListener('error', () => {
+      const fb1 = img.dataset.avatarFb1 || '';
+      const fb2 = img.dataset.avatarFb2 || '';
+      const step = Number(img.dataset.fbStep || '0');
+      if (step === 0 && fb1) {
+        img.dataset.fbStep = '1';
+        img.src = fb1;
+      } else if (step <= 1 && fb2) {
+        img.dataset.fbStep = '2';
+        img.src = fb2;
+      } else {
+        const parent = img.parentElement;
+        if (parent) parent.textContent = img.dataset.avatarInitials || '?';
+      }
+    });
+  });
+}
+
+function compressProfileImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes((file.type || '').toLowerCase())) {
+      reject(new Error('Please select a JPG, PNG, or WebP image.'));
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      reject(new Error('Image is too large (max 10 MB before compression).'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const maxSide = 480;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const base64 = dataUrl.split(',')[1] || '';
+        resolve({ dataUrl, base64, contentType: 'image/jpeg' });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   });
 }
 
@@ -3255,12 +3318,24 @@ async function openMemberLocationsModal(member) {
 
 function openTeamMemberProfile(m) {
   const memberAsg = state.assignments.filter((a) => a.userId === m.id);
+  const avatarUrls = m.photoUrl ? getPhotoDisplayUrls(m.photoUrl) : null;
+  const avatarInner = avatarUrls?.primary
+    ? `<img src="${esc(avatarUrls.primary)}" data-avatar-fb1="${esc(avatarUrls.fallback1)}" data-avatar-fb2="${esc(avatarUrls.fallback2)}" data-avatar-initials="${esc(initials(m.fullName))}" alt="${esc(m.fullName)}" />`
+    : esc(initials(m.fullName));
   document.getElementById('quick-modal-title').textContent = m.fullName;
   document.getElementById('quick-modal-body').innerHTML = `
+    <div class="profile-hero-header">
+      <div class="profile-hero-avatar">${avatarInner}</div>
+      <div>
+        <div style="font-size:1rem;font-weight:700;color:var(--text);">${esc(m.fullName)}</div>
+        <div class="muted small">@${esc(m.username)} · ${esc(m.role || 'surveyor')}</div>
+      </div>
+    </div>
     <dl class="detail-kv">
       <dt>Username</dt><dd><code>@${esc(m.username)}</code></dd>
       <dt>Email</dt><dd>${esc(m.email || '—')}</dd>
       <dt>Phone</dt><dd>${esc(m.phone || '—')}</dd>
+      <dt>Address</dt><dd style="white-space:pre-line;">${esc(m.address || '—')}</dd>
       <dt>Total Surveys</dt><dd><strong>${m.totalSurveys || 0}</strong></dd>
       <dt>KYC Status</dt><dd>${esc(m.kycStatus || 'Approved')}</dd>
       <dt>Status</dt><dd><span class="pill ${m.active ? 'pill-status-completed' : 'pill-status-failed'}">${m.active ? 'Active' : 'Inactive'}</span></dd>
@@ -3274,6 +3349,8 @@ function openTeamMemberProfile(m) {
       <button type="button" class="btn btn-outline btn-sm" id="prof-assign-btn">Assign Location</button>
       <button type="button" class="btn btn-primary btn-sm" id="prof-manage-btn">Manage Member</button>
     </div>`;
+  const modalBody = document.getElementById('quick-modal-body');
+  bindAvatarFallbacks(modalBody);
   document.getElementById('quick-modal').classList.remove('hidden');
   document.getElementById('prof-assign-btn')?.addEventListener('click', () => openMemberLocationsModal(m));
   document.getElementById('prof-manage-btn')?.addEventListener('click', () => openTeamMemberModal(m));
@@ -3282,10 +3359,32 @@ function openTeamMemberProfile(m) {
 function openTeamMemberModal(existing = null) {
   const isEdit = Boolean(existing);
   const currentMods = new Set(existing?.allowedModules || ['All Modules']);
+  let pendingPhotoBase64 = '';
+  let pendingPhotoType = 'image/jpeg';
+  let removeExistingPhoto = false;
+  const existingPhotoUrls = existing?.photoUrl ? getPhotoDisplayUrls(existing.photoUrl) : null;
+  const hasInitialPhoto = Boolean(existingPhotoUrls?.primary);
+  const initialLetters = initials(existing?.fullName || 'TM');
 
   document.getElementById('quick-modal-title').textContent = isEdit ? `Manage — ${existing.fullName}` : 'Add Team Member';
   document.getElementById('quick-modal-body').innerHTML = `
     <form id="tm-form" autocomplete="off">
+      <div class="tm-photo-section">
+        <div class="tm-photo-preview" id="tm-photo-preview">
+          ${hasInitialPhoto
+            ? `<img src="${esc(existingPhotoUrls.primary)}" data-avatar-fb1="${esc(existingPhotoUrls.fallback1)}" data-avatar-fb2="${esc(existingPhotoUrls.fallback2)}" data-avatar-initials="${esc(initialLetters)}" alt="${esc(existing?.fullName || 'Profile photo')}" />`
+            : esc(initialLetters)}
+        </div>
+        <div class="tm-photo-meta">
+          <div class="tm-photo-title">Profile Photo</div>
+          <div class="tm-photo-actions">
+            <input id="tm-photo-file" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+            <button type="button" id="tm-photo-pick-btn" class="btn btn-outline btn-xs">${hasInitialPhoto ? 'Change Photo' : 'Upload Photo'}</button>
+            <button type="button" id="tm-photo-remove-btn" class="btn btn-danger-outline btn-xs ${hasInitialPhoto ? '' : 'hidden'}">Remove</button>
+          </div>
+          <div class="tm-photo-hint">JPG, PNG, or WebP · Optional (auto-resized)</div>
+        </div>
+      </div>
       <div class="grid-2" style="gap:10px;">
         <label class="field"><span>Full Name *</span><input id="tm-name" name="member_full_name" autocomplete="off" required value="${esc(existing?.fullName || '')}" placeholder="Neema Juma" /></label>
         <label class="field"><span>Username *</span><input id="tm-user" name="member_username" autocomplete="off" ${isEdit ? 'disabled' : 'required'} value="${esc(existing?.username || '')}" placeholder="surveyor4" /></label>
@@ -3294,8 +3393,9 @@ function openTeamMemberModal(existing = null) {
         <label class="field"><span>Email</span><input id="tm-email" name="member_email" autocomplete="off" type="email" value="${esc(existing?.email || '')}" placeholder="name@oyugreen.com" /></label>
         <label class="field"><span>Phone</span><input id="tm-phone" name="member_phone" autocomplete="off" value="${esc(existing?.phone || '')}" placeholder="+255 7..." /></label>
       </div>
+      <label class="field"><span>Address</span><textarea id="tm-address" name="member_address" autocomplete="off" rows="2" maxlength="500" placeholder="Street, Ward, District, Region...">${esc(existing?.address || '')}</textarea></label>
       <div class="grid-2" style="gap:10px;">
-        <label class="field"><span>${isEdit ? 'New Password (optional)' : 'Password *'}</span><input id="tm-pass" name="member_password" autocomplete="new-password" type="password" ${isEdit ? '' : 'required'} placeholder="${isEdit ? 'Leave blank to keep' : 'field123'}" /></label>
+        <label class="field"><span>${isEdit ? 'New Password (optional)' : 'Password *'}</span><input id="tm-pass" name="member_password" autocomplete="new-password" type="password" minlength="8" ${isEdit ? '' : 'required'} placeholder="${isEdit ? 'Leave blank to keep' : 'Min. 8 characters'}" /></label>
         <label class="field"><span>KYC Status</span>
           <select id="tm-kyc">
             ${['Approved', 'Pending', 'Rejected'].map((k) => `<option value="${k}" ${(existing?.kycStatus || 'Approved') === k ? 'selected' : ''}>${k}</option>`).join('')}
@@ -3318,11 +3418,60 @@ function openTeamMemberModal(existing = null) {
       </label>` : ''}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;">
         ${isEdit ? `<button type="button" id="tm-delete-btn" class="btn btn-danger-outline btn-sm">Delete / Deactivate</button>` : '<span></span>'}
-        <button class="btn btn-primary" type="submit">${isEdit ? 'Save Changes' : 'Create Team Member'}</button>
+        <button class="btn btn-primary" type="submit" id="tm-submit-btn">${isEdit ? 'Save Changes' : 'Create Team Member'}</button>
       </div>
     </form>`;
 
+  const modalBody = document.getElementById('quick-modal-body');
+  bindAvatarFallbacks(modalBody);
   document.getElementById('quick-modal').classList.remove('hidden');
+
+  const previewEl = document.getElementById('tm-photo-preview');
+  const fileInput = document.getElementById('tm-photo-file');
+  const pickBtn = document.getElementById('tm-photo-pick-btn');
+  const removeBtn = document.getElementById('tm-photo-remove-btn');
+  const nameInput = document.getElementById('tm-name');
+
+  const renderPreviewInitials = () => {
+    const label = initials(nameInput.value.trim() || 'TM');
+    previewEl.textContent = label;
+  };
+
+  nameInput?.addEventListener('input', () => {
+    if (!previewEl.querySelector('img')) renderPreviewInitials();
+  });
+
+  pickBtn?.addEventListener('click', () => fileInput?.click());
+
+  fileInput?.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    try {
+      const processed = await compressProfileImageFile(file);
+      pendingPhotoBase64 = processed.base64;
+      pendingPhotoType = processed.contentType;
+      removeExistingPhoto = false;
+      previewEl.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = processed.dataUrl;
+      img.alt = 'Profile photo preview';
+      previewEl.appendChild(img);
+      pickBtn.textContent = 'Change Photo';
+      removeBtn.classList.remove('hidden');
+    } catch (err) {
+      toast(err.message, true);
+      fileInput.value = '';
+    }
+  });
+
+  removeBtn?.addEventListener('click', () => {
+    pendingPhotoBase64 = '';
+    removeExistingPhoto = true;
+    if (fileInput) fileInput.value = '';
+    renderPreviewInitials();
+    pickBtn.textContent = 'Upload Photo';
+    removeBtn.classList.add('hidden');
+  });
 
   document.getElementById('tm-delete-btn')?.addEventListener('click', async () => {
     if (!confirm(`Remove or deactivate ${existing.fullName}?`)) return;
@@ -3339,18 +3488,30 @@ function openTeamMemberModal(existing = null) {
 
   document.getElementById('tm-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const submitBtn = document.getElementById('tm-submit-btn');
+    const origText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = pendingPhotoBase64 ? 'Uploading...' : 'Saving...';
+
     const mods = [...document.querySelectorAll('input[name="tm-mod"]:checked')].map((el) => el.value);
     const defaultPrjs = state.projects.length ? state.projects.map((p) => p.id) : ['prj-tz-01'];
     const payload = {
       fullName: document.getElementById('tm-name').value.trim(),
       email: document.getElementById('tm-email').value.trim(),
       phone: document.getElementById('tm-phone').value.trim(),
+      address: document.getElementById('tm-address').value.trim(),
       kycStatus: document.getElementById('tm-kyc').value,
       allowedModules: mods.length ? mods : ['All Modules'],
       assignedProjectIds: defaultPrjs,
     };
     const pw = document.getElementById('tm-pass').value.trim();
     if (pw) payload.password = pw;
+    if (pendingPhotoBase64) {
+      payload.photoBase64 = pendingPhotoBase64;
+      payload.photoContentType = pendingPhotoType;
+    } else if (isEdit && removeExistingPhoto) {
+      payload.removePhoto = true;
+    }
 
     try {
       if (isEdit) {
@@ -3380,6 +3541,8 @@ function openTeamMemberModal(existing = null) {
       await loadTeamMembers();
     } catch (err) {
       toast(err.message, true);
+      submitBtn.disabled = false;
+      submitBtn.textContent = origText;
     }
   });
 }
