@@ -333,55 +333,6 @@ window.Charts = {
   },
 
   /**
-   * Radial Semi-Circle / Full Gauge for Borehole Infrastructure Health.
-   */
-  renderBoreholeHealthGauge(container, bh) {
-    if (!container) return;
-    const h = bh || { total: 0, active: 0, needsRepair: 0, inactive: 0, avgDepthMeters: null, avgWaterLevelMeters: null };
-    const total = h.total || 0;
-    const r = 50;
-    const c = 2 * Math.PI * r;
-    const activeLen = total ? (h.active / total) * c : 0;
-    const repairLen = total ? (h.needsRepair / total) * c : 0;
-    const inactLen = total ? (h.inactive / total) * c : 0;
-    const operationalPct = total ? Math.round((h.active / total) * 100) : 0;
-
-    container.innerHTML = `
-      <div class="health-card-body">
-        <div class="gauge-inline">
-          <svg viewBox="0 0 124 124" class="mini-ring-svg">
-            <circle cx="62" cy="62" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="12" />
-            ${total > 0 ? `
-              <circle cx="62" cy="62" r="${r}" fill="none" stroke="${this.COLORS.emerald}" stroke-width="12"
-                stroke-dasharray="${activeLen} ${c}" transform="rotate(-90 62 62)" />
-              <circle cx="62" cy="62" r="${r}" fill="none" stroke="${this.COLORS.amber}" stroke-width="12"
-                stroke-dasharray="${repairLen} ${c}" stroke-dashoffset="${-activeLen}" transform="rotate(-90 62 62)" />
-              <circle cx="62" cy="62" r="${r}" fill="none" stroke="${this.COLORS.danger}" stroke-width="12"
-                stroke-dasharray="${inactLen} ${c}" stroke-dashoffset="${-(activeLen + repairLen)}" transform="rotate(-90 62 62)" />
-            ` : `<circle cx="62" cy="62" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="12" stroke-dasharray="3 5" />`}
-            <text x="62" y="59" text-anchor="middle" font-size="20" font-weight="700" fill="#0f172a" font-family="Inter, sans-serif">${total ? `${operationalPct}%` : '—'}</text>
-            <text x="62" y="75" text-anchor="middle" font-size="9" font-weight="500" fill="#64748b" font-family="Inter, sans-serif">ACTIVE</text>
-          </svg>
-          <div class="health-legend">
-            <div class="hl-row"><span><i style="background:${this.COLORS.emerald};"></i>Active</span><strong>${h.active}</strong></div>
-            <div class="hl-row"><span><i style="background:${this.COLORS.amber};"></i>Needs Repair</span><strong>${h.needsRepair}</strong></div>
-            <div class="hl-row"><span><i style="background:${this.COLORS.danger};"></i>Inactive</span><strong>${h.inactive}</strong></div>
-          </div>
-        </div>
-        <div class="telemetry-pair">
-          <div class="telemetry-tile">
-            <span>Avg Depth</span>
-            <strong>${h.avgDepthMeters != null ? `${h.avgDepthMeters} m` : '—'}</strong>
-          </div>
-          <div class="telemetry-tile">
-            <span>Avg Water Level</span>
-            <strong>${h.avgWaterLevelMeters != null ? `${h.avgWaterLevelMeters} m` : '—'}</strong>
-          </div>
-        </div>
-      </div>`;
-  },
-
-  /**
    * Sync Pipeline Reliability Gauge + Status Segment Bar.
    */
   renderSyncHealth(container, sync) {

@@ -885,7 +885,6 @@ function renderOverviewData(data) {
     s.totalBaseline,
     data.completion
   );
-  window.Charts.renderBoreholeHealthGauge(document.getElementById('chart-bh-health'), bh);
   window.Charts.renderSyncHealth(document.getElementById('chart-sync-health'), syncH);
   window.Charts.renderGpsQuality(document.getElementById('chart-gps-quality'), data.gpsQuality);
   window.Charts.renderHorizontalBars(document.getElementById('chart-by-province'), dist.byProvince || [], 'baseline');
