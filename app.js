@@ -1250,17 +1250,101 @@ function cleanSectionTitle(label) {
   return String(label || 'Section').replace(/^\s*\d+[A-Z]?\.\s*/i, '').trim() || String(label || 'Section');
 }
 
+function extractDriveFileId(url) {
+  const s = String(url || '').trim();
+  if (!s) return '';
+  let m = s.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+  if (m) return m[1];
+  m = s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (m) return m[1];
+  m = s.match(/\/d\/([a-zA-Z0-9_-]{10,})(?:[=/]|$)/);
+  if (m) return m[1];
+  return '';
+}
+
+function getPhotoDisplayUrls(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return { openUrl: '', primary: '', fallback1: '', fallback2: '' };
+  const resolved = /^https?:\/\//i.test(clean)
+    ? clean
+    : `${apiUrl(clean)}${isAppsScriptMode() ? '' : `?token=${encodeURIComponent(state.token)}`}`;
+  const driveId = extractDriveFileId(resolved);
+  if (driveId) {
+    return {
+      openUrl: resolved,
+      primary: `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200`,
+      fallback1: `https://lh3.googleusercontent.com/d/${driveId}=w1200`,
+      fallback2: `https://drive.google.com/uc?export=view&id=${driveId}`,
+    };
+  }
+  return { openUrl: resolved, primary: resolved, fallback1: '', fallback2: '' };
+}
+
+function parseUrlList(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((x) => String(x || '').trim()).filter((x) => /^https?:\/\//i.test(x) || x.startsWith('/'));
+  return String(val)
+    .split(/[\r\n,]+/)
+    .map((x) => x.trim())
+    .filter((x) => /^https?:\/\//i.test(x) || x.startsWith('/'));
+}
+
 function buildSurveySections(s, schema) {
   const answers = s.answers || {};
   const photos = Array.isArray(s.photos) ? s.photos : [];
+  const usedPhotoUrls = new Set();
   const usedKeys = new Set();
   const sections = [];
+
+  const claimMatchingPhotos = (fieldId) => {
+    const direct = parseUrlList(answers[fieldId]);
+    if (direct.length) {
+      direct.forEach((u) => usedPhotoUrls.add(u));
+      return direct;
+    }
+    const lowId = String(fieldId || '').toLowerCase();
+    const matched = [];
+    for (const p of photos) {
+      const u = String(p?.url || '').trim();
+      if (!u || usedPhotoUrls.has(u)) continue;
+      const hint = `${p.fileName || ''} ${p.fieldId || ''} ${p.onedrivePath || ''}`.toLowerCase();
+      const isFrontMatch = (lowId.includes('q9a') || lowId.includes('front')) && (hint.includes('q9a') || hint.includes('front'));
+      const isBackMatch = (lowId.includes('q9b') || lowId.includes('additional') || lowId.includes('rear') || lowId.includes('back')) && (hint.includes('q9b') || hint.includes('rear') || hint.includes('back') || hint.includes('additional'));
+      const isOpenMatch = (lowId.includes('q15') || lowId.includes('open')) && (hint.includes('q15') || hint.includes('open'));
+      const isStoveMatch = (lowId.includes('q58') || lowId.includes('stove')) && (hint.includes('q58') || hint.includes('stove'));
+      const isBenMatch = (lowId.includes('q59') || lowId.includes('beneficiary')) && (hint.includes('q59') || hint.includes('beneficiary'));
+      if (isFrontMatch || isBackMatch || isOpenMatch || isStoveMatch || isBenMatch) {
+        matched.push(u);
+        usedPhotoUrls.add(u);
+      }
+    }
+    if (matched.length) return matched;
+    // Positional fallback for the next unclaimed photo so images always appear inline
+    if (lowId.includes('q9a') || lowId.includes('front') || lowId.includes('q58')) {
+      const first = photos.find((p) => p?.url && !usedPhotoUrls.has(String(p.url).trim()));
+      if (first) {
+        const u = String(first.url).trim();
+        usedPhotoUrls.add(u);
+        return [u];
+      }
+    } else if (lowId.includes('q9b') || lowId.includes('additional') || lowId.includes('rear') || lowId.includes('q59')) {
+      const next = photos.find((p) => p?.url && !usedPhotoUrls.has(String(p.url).trim()));
+      if (next) {
+        const u = String(next.url).trim();
+        usedPhotoUrls.add(u);
+        return [u];
+      }
+    }
+    return [];
+  };
 
   if (Array.isArray(schema) && schema.length) {
     let current = null;
     const flush = () => {
       if (!current || !current.fields.length) return;
-      const recordedCount = current.fields.filter((f) => hasRecordedValue(f.value)).length;
+      const recordedCount = current.fields.filter((f) =>
+        f.type === 'photo' ? (f.photoUrls && f.photoUrls.length > 0) : hasRecordedValue(f.value)
+      ).length;
       if (current.visible || recordedCount > 0) {
         sections.push({
           ...current,
@@ -1296,16 +1380,17 @@ function buildSurveySections(s, schema) {
         };
       }
       usedKeys.add(f.id);
-      const val = f.type === 'photo'
-        ? (hasRecordedValue(answers[f.id]) ? answers[f.id] : (photos.length && f.id.includes('front') ? 'Attached below' : ''))
-        : answers[f.id];
+      const isPhoto = f.type === 'photo';
+      const photoUrls = isPhoto ? claimMatchingPhotos(f.id) : [];
+      const val = isPhoto ? photoUrls.join('\n') : answers[f.id];
       const fieldVisible = isFormFieldVisible(f, answers);
-      if (fieldVisible || hasRecordedValue(val)) {
+      if (fieldVisible || (isPhoto ? photoUrls.length > 0 : hasRecordedValue(val))) {
         current.fields.push({
           id: f.id,
           label: f.label || f.id,
           type: f.type || 'text',
           value: val,
+          photoUrls,
         });
       }
     }
@@ -1413,13 +1498,20 @@ function downloadSurveyPdf(s, sections, totalRecorded, score) {
   const apStatus = String(s.approvalStatus || 'pending').toLowerCase();
   const statusLabel = apStatus === 'approved' ? 'Approved' : apStatus === 'rejected' ? 'Rejected' : 'Submitted';
   const photoHtml = (s.photos || []).length
-    ? `<div class="pdf-sec"><h3>Field Photographs (${s.photos.length})</h3><div class="pdf-photos">${s.photos.map((p) => `<div class="pdf-photo"><img src="${esc(apiUrl(p.url))}${isAppsScriptMode() ? '' : `?token=${encodeURIComponent(state.token)}`}" /><div class="cap">${esc(p.fileName || 'Photo')}</div></div>`).join('')}</div></div>`
+    ? `<div class="pdf-sec"><h3>Field Photographs (${s.photos.length})</h3><div class="pdf-photos">${s.photos.map((p) => {
+        const u = getPhotoDisplayUrls(p.url);
+        return `<div class="pdf-photo"><img src="${esc(u.primary)}" /><div class="cap">${esc(p.fileName || 'Photo')}</div></div>`;
+      }).join('')}</div></div>`
     : '';
   const secHtml = sections.map((sec, idx) => `
     <div class="pdf-sec">
       <h3>${idx + 1}. ${esc(sec.title)} <span>(${sec.recordedCount} of ${sec.totalCount})</span></h3>
       <table><tbody>
         ${sec.fields.map((f) => {
+          if (f.type === 'photo' && f.photoUrls?.length) {
+            const imgs = f.photoUrls.map((raw) => `<img src="${esc(getPhotoDisplayUrls(raw).primary)}" style="max-width:240px;max-height:170px;border-radius:6px;border:1px solid #cbd5e1;margin:2px 6px 2px 0;" />`).join('');
+            return `<tr><th>${esc(f.label)}</th><td>${imgs}</td></tr>`;
+          }
           const v = Array.isArray(f.value) ? f.value.join(', ') : (hasRecordedValue(f.value) ? String(f.value) : '—');
           return `<tr><th>${esc(f.label)}</th><td>${esc(v)}</td></tr>`;
         }).join('')}
@@ -1478,9 +1570,30 @@ function downloadSurveyPdf(s, sections, totalRecorded, score) {
     </div>
     ${secHtml}
     ${photoHtml}
-    <script>window.addEventListener('load', () => { setTimeout(() => window.print(), 300); });</script>
+    <script>window.addEventListener('load', () => { setTimeout(() => window.print(), 400); });</script>
   </body></html>`);
   w.document.close();
+}
+
+function renderInlinePhotoHtml(rawUrl, altText) {
+  const u = getPhotoDisplayUrls(rawUrl);
+  return `
+    <div class="sd-inline-photo-wrap">
+      <img
+        class="sd-inline-photo"
+        src="${esc(u.primary)}"
+        alt="${esc(altText || 'Survey photo')}"
+        data-sd-photo="${esc(u.openUrl)}"
+        data-fb1="${esc(u.fallback1)}"
+        data-fb2="${esc(u.fallback2)}"
+        referrerpolicy="no-referrer"
+        loading="lazy"
+      />
+      <a class="sd-photo-link" href="${esc(u.openUrl)}" target="_blank" rel="noopener">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        Open full photo
+      </a>
+    </div>`;
 }
 
 function renderSurveyDetailPage(s, schema) {
@@ -1519,17 +1632,65 @@ function renderSurveyDetailPage(s, schema) {
 
   const dataCardsHtml = visibleSections.length
     ? visibleSections.map((sec) => {
-        const secNum = sections.findIndex((x) => x.key === sec.key) + 1;
-        const fieldsHtml = sec.fields.map((f) => {
-          const isWide = f.type === 'textarea' || f.type === 'multiselect' || (Array.isArray(f.value) && f.value.length > 2);
-          const hasVal = hasRecordedValue(f.value);
-          const display = hasVal ? (Array.isArray(f.value) ? f.value.join(', ') : String(f.value)) : '—';
+        const secIdx = sections.findIndex((x) => x.key === sec.key);
+        const secNum = secIdx + 1;
+        const prevSec = !isAll && secIdx > 0 ? sections[secIdx - 1] : null;
+        const nextSec = !isAll && secIdx < sections.length - 1 ? sections[secIdx + 1] : null;
+
+        const rowsHtml = sec.fields.map((f) => {
+          let valHtml = '';
+          let isEmpty = false;
+
+          if (f.type === 'photo') {
+            if (f.photoUrls && f.photoUrls.length > 0) {
+              valHtml = `<div class="sd-inline-photos">${f.photoUrls.map((u) => renderInlinePhotoHtml(u, f.label)).join('')}</div>`;
+            } else {
+              isEmpty = true;
+              valHtml = 'No photo attached';
+            }
+          } else if (f.id === 'q7_gps_location' || String(f.label).toLowerCase().includes('gps location')) {
+            const lat = Number(s.latitude || 0);
+            const lon = Number(s.longitude || 0);
+            const coordText = hasRecordedValue(f.value)
+              ? String(f.value)
+              : (lat || lon ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : '');
+            if (coordText) {
+              const mapHref = (lat || lon)
+                ? `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}`
+                : `https://www.google.com/maps?q=${encodeURIComponent(coordText.replace(/\s*\(.*?\)/g, ''))}`;
+              valHtml = `
+                <div class="sd-gps-inline">
+                  <span class="sd-gps-pill">${esc(coordText)}</span>
+                  <a class="sd-map-link" href="${esc(mapHref)}" target="_blank" rel="noopener">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    View Map
+                  </a>
+                </div>`;
+            } else {
+              isEmpty = true;
+              valHtml = '—';
+            }
+          } else {
+            const hasVal = hasRecordedValue(f.value);
+            isEmpty = !hasVal;
+            valHtml = esc(hasVal ? (Array.isArray(f.value) ? f.value.join(', ') : String(f.value)) : '—');
+          }
+
           return `
-            <div class="sd-param-item ${isWide ? 'is-wide' : ''}">
-              <div class="sd-param-label">${esc(f.label)}</div>
-              <div class="sd-param-val ${hasVal ? '' : 'is-empty'}">${esc(display)}</div>
+            <div class="sd-param-row">
+              <div class="sd-param-row-label">${esc(f.label)}</div>
+              <div class="sd-param-row-val ${isEmpty ? 'is-empty' : ''}">${valHtml}</div>
             </div>`;
         }).join('');
+
+        const footerHtml = (prevSec || nextSec)
+          ? `
+            <div class="sd-card-footer">
+              ${prevSec ? `<button type="button" class="sd-nav-btn is-prev" data-sd-sec="${esc(prevSec.key)}">&larr; Previous: ${esc(prevSec.title)}</button>` : '<span></span>'}
+              ${nextSec ? `<button type="button" class="sd-nav-btn is-next" data-sd-sec="${esc(nextSec.key)}">Next: ${esc(nextSec.title)} &rarr;</button>` : ''}
+            </div>`
+          : '';
+
         return `
           <div class="sd-card">
             <div class="sd-data-head">
@@ -1540,13 +1701,23 @@ function renderSurveyDetailPage(s, schema) {
               </div>
               <span class="sd-count-pill">${sec.recordedCount} of ${sec.totalCount} parameters recorded</span>
             </div>
-            <div class="sd-param-grid">${fieldsHtml || '<p class="muted small">No parameters recorded in this section.</p>'}</div>
+            <div class="sd-param-table">${rowsHtml || '<p class="muted small">No parameters recorded in this section.</p>'}</div>
+            ${footerHtml}
           </div>`;
       }).join('')
     : `<div class="sd-card"><p class="muted small" style="margin:0;">No form responses recorded for this survey.</p></div>`;
 
   const photos = Array.isArray(s.photos) ? s.photos : [];
-  const photosCardHtml = photos.length
+  const inlineDisplayedUrls = new Set();
+  visibleSections.forEach((sec) => {
+    sec.fields.forEach((f) => {
+      if (f.type === 'photo' && Array.isArray(f.photoUrls)) {
+        f.photoUrls.forEach((u) => inlineDisplayedUrls.add(u));
+      }
+    });
+  });
+  const galleryPhotos = photos.filter((p) => !inlineDisplayedUrls.has(String(p?.url || '').trim()));
+  const photosCardHtml = galleryPhotos.length
     ? `
       <div class="sd-card">
         <div class="sd-data-head">
@@ -1555,17 +1726,25 @@ function renderSurveyDetailPage(s, schema) {
             <h3 class="sd-data-title">Attached Photographs</h3>
             <p class="sd-data-sub">GPS-stamped images uploaded from the field device.</p>
           </div>
-          <span class="sd-count-pill">${photos.length} photo${photos.length === 1 ? '' : 's'}</span>
+          <span class="sd-count-pill">${galleryPhotos.length} photo${galleryPhotos.length === 1 ? '' : 's'}</span>
         </div>
         <div class="sd-photo-grid">
-          ${photos.map((p) => {
-            const imgUrl = `${apiUrl(p.url)}${isAppsScriptMode() ? '' : `?token=${encodeURIComponent(state.token)}`}`;
+          ${galleryPhotos.map((p) => {
+            const u = getPhotoDisplayUrls(p.url);
             return `
               <div class="sd-photo-card">
-                <img src="${esc(imgUrl)}" alt="${esc(p.fileName || 'Survey photo')}" data-sd-photo="${esc(imgUrl)}" loading="lazy" />
+                <img
+                  src="${esc(u.primary)}"
+                  alt="${esc(p.fileName || 'Survey photo')}"
+                  data-sd-photo="${esc(u.openUrl)}"
+                  data-fb1="${esc(u.fallback1)}"
+                  data-fb2="${esc(u.fallback2)}"
+                  referrerpolicy="no-referrer"
+                  loading="lazy"
+                />
                 <div class="sd-photo-meta">
                   <strong>${esc(p.fileName || 'Photo')}</strong>
-                  ${p.sha256 ? `<span>SHA: ${esc(String(p.sha256).slice(0, 12))}…</span>` : ''}
+                  <a class="sd-photo-link" href="${esc(u.openUrl)}" target="_blank" rel="noopener">Open full photo</a>
                 </div>
               </div>`;
           }).join('')}
@@ -1718,6 +1897,26 @@ function renderSurveyDetailPage(s, schema) {
   });
   container.querySelectorAll('[data-sd-photo]').forEach((img) => {
     img.addEventListener('click', () => window.open(img.dataset.sdPhoto, '_blank', 'noopener'));
+    img.addEventListener('error', () => {
+      const fb1 = img.dataset.fb1 || '';
+      const fb2 = img.dataset.fb2 || '';
+      const step = Number(img.dataset.fbStep || '0');
+      if (step === 0 && fb1) {
+        img.dataset.fbStep = '1';
+        img.src = fb1;
+      } else if (step <= 1 && fb2) {
+        img.dataset.fbStep = '2';
+        img.src = fb2;
+      } else {
+        const a = document.createElement('a');
+        a.className = 'sd-photo-fallback';
+        a.href = img.dataset.sdPhoto;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = 'View photo in Google Drive →';
+        img.replaceWith(a);
+      }
+    });
   });
 
   const refBh = state.boreholes.find((b) => b.boreholeId === s.boreholeId);

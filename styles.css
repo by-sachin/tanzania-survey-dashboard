@@ -3050,37 +3050,175 @@ tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--primary); 
   white-space: nowrap;
 }
 
-.sd-param-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 20px;
+.sd-param-table {
+  display: flex;
+  flex-direction: column;
 }
 
-.sd-param-item {
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: #f8fafc;
-  border: 1px solid #edf2f7;
+.sd-param-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 38%) minmax(0, 62%);
+  gap: 12px 24px;
+  align-items: start;
+  padding: 15px 4px;
+  border-bottom: 1px solid #f1f5f9;
 }
-.sd-param-item.is-wide {
-  grid-column: 1 / -1;
+.sd-param-row:last-child {
+  border-bottom: none;
 }
-.sd-param-label {
-  font-size: 0.76rem;
-  font-weight: 600;
+
+.sd-param-row-label {
+  font-size: 0.86rem;
+  font-weight: 500;
   color: #64748b;
-  margin-bottom: 4px;
+  line-height: 1.45;
 }
-.sd-param-val {
+
+.sd-param-row-val {
   font-size: 0.9rem;
   font-weight: 600;
   color: #0f172a;
+  line-height: 1.45;
   word-break: break-word;
   user-select: text;
 }
-.sd-param-val.is-empty {
+.sd-param-row-val.is-empty {
   color: #94a3b8;
   font-weight: 500;
+}
+
+.sd-gps-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sd-gps-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: #334155;
+  font-weight: 500;
+}
+.sd-map-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #0d9488;
+  text-decoration: none;
+}
+.sd-map-link:hover {
+  text-decoration: underline;
+  color: #0f766e;
+}
+
+.sd-inline-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sd-inline-photo-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 360px;
+  width: 100%;
+}
+.sd-inline-photo {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  max-height: 240px;
+  min-height: 140px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f1f5f9;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.sd-inline-photo:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+}
+.sd-photo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #0d9488;
+  text-decoration: none;
+  width: fit-content;
+}
+.sd-photo-link:hover {
+  text-decoration: underline;
+}
+.sd-photo-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.sd-photo-fallback:hover {
+  background: #f0fdfa;
+  border-color: #5eead4;
+  color: #0f766e;
+}
+
+.sd-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  margin-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+.sd-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.sd-nav-btn.is-next {
+  margin-left: auto;
+  background: #00897b;
+  color: #ffffff;
+  border: 1px solid #00897b;
+}
+.sd-nav-btn.is-next:hover {
+  background: #00796b;
+  border-color: #00796b;
+}
+.sd-nav-btn.is-prev {
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+.sd-nav-btn.is-prev:hover {
+  background: #f1f5f9;
+  color: #0f172a;
 }
 
 .sd-photo-grid {
@@ -3126,7 +3264,11 @@ tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--primary); 
   .sd-top-grid {
     grid-template-columns: 1fr;
   }
-  .sd-param-grid {
+  .sd-param-row {
     grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .sd-card-footer {
+    flex-wrap: wrap;
   }
 }
