@@ -1152,7 +1152,7 @@ const SECTION_DESCRIPTIONS = {
   sec_2b: 'Condition assessment of open borehole opening, casing, and required safety work.',
   sec_3: 'Evaluate community water reliance, alternatives, quality, and hygiene practices.',
   sec_4: 'Record site access constraints, nearby boreholes, and rehabilitation recommendations.',
-  bl_sec_1: 'Household respondent identity, survey method, and family demographics.',
+  bl_sec_1: 'Household respondent identity and family demographics.',
   bl_sec_2: 'Primary drinking water source and outage duration for the household.',
   bl_sec_3: 'Daily water fetching effort, distance, frequency, and household consumption.',
   bl_sec_4: 'Water boiling habits, stove type, fuel usage, and daily fuel expenditure.',
@@ -1171,7 +1171,7 @@ async function loadFormSchemaForSurvey(s) {
   const type = String(s.surveyType || 'RECCE').toUpperCase();
   if (state.cachedForms[type]?.length) return state.cachedForms[type];
 
-  const staticPath = type === 'BASELINE' ? 'data/forms/baseline_v2.json' : 'data/forms/recce_v2.json?v=20261228v4';
+  const staticPath = type === 'BASELINE' ? 'data/forms/baseline_v2.json?v=20261228v3' : 'data/forms/recce_v2.json?v=20261228v4';
   try {
     const r = await fetch(staticPath, { cache: 'default' });
     if (r.ok) {
