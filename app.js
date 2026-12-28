@@ -3316,15 +3316,6 @@ async function syncDrivePhotosFromDashboard(reopenSurveyId = '') {
   }
 }
 
-document.getElementById('sync-drive-photos-btn')?.addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  btn.disabled = true;
-  const orig = btn.innerHTML;
-  btn.textContent = 'Syncing Photos...';
-  await syncDrivePhotosFromDashboard('');
-  btn.innerHTML = orig;
-  btn.disabled = false;
-});
 document.getElementById('export-csv-btn').addEventListener('click', () => downloadExport('csv'));
 document.getElementById('export-xls-btn').addEventListener('click', () => downloadExport('excel'));
 
