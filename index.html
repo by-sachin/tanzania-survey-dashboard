@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261228b" />
+  <link rel="stylesheet" href="styles.css?v=20261228c" />
 </head>
 <body>
   <!-- Login View -->
@@ -813,12 +813,13 @@
                   <button id="gh-token-save" type="button" class="btn btn-outline btn-sm">Save</button>
                 </div>
                 <div class="muted" style="font-size:0.72rem;margin-top:6px;line-height:1.45;">
-                  Create a fine-grained token at
-                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub Tokens</a>:
-                  set <strong>Repository access</strong> to <strong>Only select repositories → <code>tanzania-survey-dashboard</code></strong>
-                  (not <em>Public Repositories (read-only)</em>), then set
-                  <strong>Repository permissions → Contents: Read and write</strong>.
-                  (Classic token alternative: enable <code>repo</code> scope.)
+                  <strong>Easiest (1-click):</strong> open
+                  <a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=OyuGreen-Dashboard-APK" target="_blank" rel="noopener">Create Classic Token (<code>repo</code> pre-selected)</a>,
+                  scroll down, click <strong>Generate token</strong>, copy it, and paste above.<br />
+                  <em>Fine-grained alternative:</em>
+                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained Tokens</a>
+                  → <strong>Only select repositories → <code>tanzania-survey-dashboard</code></strong>
+                  → <strong>Repository permissions → Contents: Read and write</strong>.
                   Saved only in this browser — never committed or shared.
                 </div>
                 <div id="gh-token-feedback" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;font-size:0.74rem;line-height:1.45;"></div>
@@ -929,6 +930,6 @@
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="charts.js"></script>
   <script src="map.js?v=20261228a"></script>
-  <script src="app.js?v=20261228k"></script>
+  <script src="app.js?v=20261228l"></script>
 </body>
 </html>

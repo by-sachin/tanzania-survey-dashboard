@@ -1329,6 +1329,7 @@ tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--primary); 
   position: fixed;
   bottom: 22px;
   right: 22px;
+  max-width: min(460px, calc(100vw - 32px));
   background: #0f172a;
   color: #f8fafc;
   padding: 10px 16px;
@@ -1337,6 +1338,8 @@ tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--primary); 
   z-index: 300;
   font-size: 0.83rem;
   font-weight: 500;
+  line-height: 1.45;
+  word-break: break-word;
 }
 .toast.is-error { background: var(--danger); }
 

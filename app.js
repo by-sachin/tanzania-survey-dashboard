@@ -2492,7 +2492,7 @@ document.getElementById('gh-token-save')?.addEventListener('click', async () => 
     }
     const msg = err.message || 'Could not verify GitHub token.';
     setGhTokenFeedback(msg, true);
-    toast(msg, true);
+    toast(msg.length > 110 ? 'GitHub token lacks write access — see instructions below the token box.' : msg, true);
   } finally {
     if (saveBtn) saveBtn.disabled = false;
   }
@@ -2874,7 +2874,7 @@ document.getElementById('release-upload-form')?.addEventListener('submit', async
       if (msg.toLowerCase().includes('token')) {
         setGhTokenFeedback(msg, true);
       }
-      toast(msg, true);
+      toast(msg.length > 110 ? 'GitHub token lacks write access — see instructions under the token box.' : msg, true);
     } finally {
       btn.disabled = false;
       wrap.classList.add('hidden');
