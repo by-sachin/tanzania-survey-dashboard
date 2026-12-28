@@ -785,22 +785,47 @@
             <span id="latest-release-badge" class="pill pill-neutral">Checking...</span>
           </div>
 
-          <div id="gh-release-panel" class="hidden">
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <div class="small muted" style="line-height:1.5;">
-                This dashboard runs on GitHub Pages with Google Drive storage. APK builds are hosted on
-                <strong>GitHub Releases</strong> (free, up to 2 GB per file, direct HTTPS download for field phones).
-                Upload a new <code>.apk</code> release on GitHub and it will appear below automatically.
+          <form id="release-upload-form">
+            <div id="cloud-release-meta" class="hidden" style="margin-bottom:14px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+                <label class="field" style="margin:0;">
+                  <span>Version Name</span>
+                  <input id="rel-version-name" type="text" placeholder="e.g. 1.2" />
+                </label>
+                <label class="field" style="margin:0;">
+                  <span>Build Number</span>
+                  <input id="rel-version-code" type="number" min="1" step="1" placeholder="e.g. 3" />
+                </label>
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-                <a class="btn btn-primary" href="https://github.com/by-sachin/tanzania-survey-dashboard/releases/new" target="_blank" rel="noopener">Upload New APK on GitHub Releases</a>
-                <button id="gh-refresh-releases" type="button" class="btn btn-outline">Refresh Releases</button>
-                <a class="btn btn-ghost btn-sm" href="https://github.com/by-sachin/tanzania-survey-dashboard/releases" target="_blank" rel="noopener">Manage Releases</a>
+              <label class="field" style="margin-bottom:10px;">
+                <span>Release Notes <span class="muted">(optional)</span></span>
+                <input id="rel-notes" type="text" placeholder="Bug fixes, new features..." />
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;margin-bottom:12px;cursor:pointer;">
+                <input id="rel-force-update" type="checkbox" style="width:auto;" />
+                <span><strong>Force update</strong> — users must install before continuing</span>
+              </label>
+
+              <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-2, #f8fafc);">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                  <span style="font-size:0.8rem;font-weight:600;">One-Time GitHub Publish Token</span>
+                  <span style="display:flex;align-items:center;gap:8px;">
+                    <span id="gh-token-status" class="pill pill-warning" style="font-size:0.68rem;">Not set</span>
+                    <button id="gh-token-clear" type="button" class="btn btn-ghost btn-xs hidden">Clear</button>
+                  </span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <input id="gh-token-input" type="password" autocomplete="off" placeholder="github_pat_... (stored only in this browser)" style="flex:1;min-width:0;" />
+                  <button id="gh-token-save" type="button" class="btn btn-outline btn-sm">Save</button>
+                </div>
+                <div class="muted" style="font-size:0.72rem;margin-top:6px;line-height:1.4;">
+                  Create a fine-grained token at
+                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub Tokens</a>
+                  scoped to <code>tanzania-survey-dashboard</code> with <strong>Contents: Read and write</strong>.
+                  Saved only in this browser — never committed or shared.
+                </div>
               </div>
             </div>
-          </div>
-
-          <form id="release-upload-form">
             <label id="rel-dropzone" for="rel-file" class="dropzone">
               <span class="dropzone-icon">
                 <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -906,6 +931,6 @@
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="charts.js"></script>
   <script src="map.js?v=20261227b"></script>
-  <script src="app.js?v=20261228e"></script>
+  <script src="app.js?v=20261228f"></script>
 </body>
 </html>

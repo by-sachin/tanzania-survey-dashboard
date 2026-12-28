@@ -2372,25 +2372,143 @@ function formatBytes(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
+const GH_OWNER = 'by-sachin';
+const GH_REPO = 'tanzania-survey-dashboard';
+const GH_APK_BRANCH = 'apk-releases';
+const GH_TOKEN_STORAGE_KEY = 'oyu_gh_publish_token';
+
+function getStoredGhToken() {
+  try { return localStorage.getItem(GH_TOKEN_STORAGE_KEY) || ''; } catch { return ''; }
+}
+
+function updateGhTokenUi() {
+  const statusEl = document.getElementById('gh-token-status');
+  const clearBtn = document.getElementById('gh-token-clear');
+  const inputEl = document.getElementById('gh-token-input');
+  const hasToken = Boolean(getStoredGhToken());
+  if (statusEl) {
+    statusEl.className = hasToken ? 'pill pill-success' : 'pill pill-warning';
+    statusEl.textContent = hasToken ? 'Token saved' : 'Not set';
+  }
+  if (clearBtn) clearBtn.classList.toggle('hidden', !hasToken);
+  if (inputEl && hasToken && !inputEl.value) {
+    inputEl.placeholder = 'Token saved in this browser (paste new one to replace)';
+  } else if (inputEl && !hasToken) {
+    inputEl.placeholder = 'github_pat_... (stored only in this browser)';
+  }
+}
+
+document.getElementById('gh-token-save')?.addEventListener('click', () => {
+  const inputEl = document.getElementById('gh-token-input');
+  const val = (inputEl?.value || '').trim();
+  if (!val) return toast('Paste your GitHub token first.', true);
+  try { localStorage.setItem(GH_TOKEN_STORAGE_KEY, val); } catch {}
+  if (inputEl) inputEl.value = '';
+  updateGhTokenUi();
+  toast('GitHub publish token saved in this browser.');
+});
+
+document.getElementById('gh-token-clear')?.addEventListener('click', () => {
+  try { localStorage.removeItem(GH_TOKEN_STORAGE_KEY); } catch {}
+  updateGhTokenUi();
+  toast('GitHub token removed from this browser.');
+});
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+  }
+  return btoa(parts.join(''));
+}
+
+async function sha256Hex(buffer) {
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function ghJsonRequest(method, path, token, body) {
+  return fetch(`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}${path}`, {
+    method,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+function ghUploadBlobWithProgress(token, base64Content, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/git/blobs`, true);
+    xhr.setRequestHeader('Accept', 'application/vnd.github+json');
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) onProgress(ev.loaded / ev.total);
+    };
+    xhr.onload = () => {
+      let json = {};
+      try { json = JSON.parse(xhr.responseText || '{}'); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && json.sha) {
+        resolve(json.sha);
+      } else {
+        reject(new Error(json.message || `GitHub upload failed (HTTP ${xhr.status})`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Network error while uploading APK to GitHub.'));
+    xhr.send(JSON.stringify({ content: base64Content, encoding: 'base64' }));
+  });
+}
+
+async function fetchLatestCloudManifest() {
+  const res = await fetch(
+    `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/latest.json?ref=${GH_APK_BRANCH}&t=${Date.now()}`,
+    {
+      headers: { Accept: 'application/vnd.github.raw+json' },
+      cache: 'no-store',
+    }
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!data || !data.downloadUrl) return null;
+  return { ...data, source: 'cloud' };
+}
+
 async function loadAppUpdates() {
   const latestBody = document.getElementById('latest-release-body');
   const latestBadge = document.getElementById('latest-release-badge');
   const tbody = document.querySelector('#releases-table tbody');
   const countEl = document.getElementById('releases-count');
-  const ghPanel = document.getElementById('gh-release-panel');
-  const uploadForm = document.getElementById('release-upload-form');
+  const cloudMeta = document.getElementById('cloud-release-meta');
+  const subEl = document.getElementById('rel-file-sub');
 
   const cloudMode = isAppsScriptMode();
-  if (ghPanel) ghPanel.classList.toggle('hidden', !cloudMode);
-  if (uploadForm) uploadForm.classList.toggle('hidden', cloudMode);
+  if (cloudMeta) cloudMeta.classList.toggle('hidden', !cloudMode);
+  if (subEl && !relFileInput?.files?.[0]) {
+    subEl.textContent = cloudMode
+      ? 'Android package (.apk) · maximum 70 MB (direct in-app push updates)'
+      : 'Android package (.apk) · maximum 200 MB';
+  }
+  if (cloudMode) updateGhTokenUi();
 
   try {
     let releases = [];
     if (cloudMode) {
-      const ghRes = await fetch('https://api.github.com/repos/by-sachin/tanzania-survey-dashboard/releases', { cache: 'no-store' });
-      if (ghRes.ok) {
+      const [cloudLatest, ghRes] = await Promise.all([
+        fetchLatestCloudManifest().catch(() => null),
+        fetch(`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/releases`, { cache: 'no-store' }).catch(() => null),
+      ]);
+      if (cloudLatest) releases.push(cloudLatest);
+      if (ghRes && ghRes.ok) {
         const ghList = await ghRes.json();
-        releases = (Array.isArray(ghList) ? ghList : []).flatMap((rel) =>
+        const ghItems = (Array.isArray(ghList) ? ghList : []).flatMap((rel) =>
           (rel.assets || [])
             .filter((a) => String(a.name || '').toLowerCase().endsWith('.apk'))
             .map((a) => ({
@@ -2404,7 +2522,9 @@ async function loadAppUpdates() {
               source: 'github',
             }))
         );
+        releases = releases.concat(ghItems);
       }
+      releases.sort((a, b) => String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || '')));
     } else {
       const res = await api('/api/app/releases');
       releases = res.releases || [];
@@ -2424,34 +2544,34 @@ async function loadAppUpdates() {
             <div style="font-size:1rem;font-weight:600;color:var(--text);">
               ${latest.source === 'github' ? esc(latest.versionName) : `v${esc(latest.versionName)}`}
               ${latest.versionCode ? `<span class="muted" style="font-weight:400;">(${latest.source === 'github' ? esc(latest.versionCode) : `Build ${esc(latest.versionCode)}`})</span>` : ''}
+              ${latest.forceUpdate ? ' <span class="pill pill-danger" style="font-size:0.65rem;vertical-align:middle;">Force Update</span>' : ''}
             </div>
             <div class="muted" style="margin-top:4px;">
               <code>${esc(latest.fileName)}</code> · <strong>${esc(formatBytes(latest.sizeBytes))}</strong> ·
               Uploaded ${esc((latest.uploadedAt || '').slice(0, 16).replace('T', ' '))}
             </div>
+            ${latest.releaseNotes ? `<div style="margin-top:6px;font-size:0.82rem;color:var(--text);">${esc(latest.releaseNotes)}</div>` : ''}
           </div>
           <a class="btn btn-primary btn-sm" href="${esc(latest.downloadUrl)}" download>Download APK</a>
         </div>`;
     } else {
       latestBadge.className = 'pill pill-warning';
       latestBadge.textContent = 'No update uploaded';
-      latestBody.innerHTML = isAppsScriptMode()
-        ? 'No APK release published yet. Publish your APK to GitHub Releases (<a href="https://github.com/by-sachin/tanzania-survey-dashboard/releases" target="_blank" rel="noopener">open Releases</a>) — it appears here automatically.'
-        : 'No APK uploaded yet. Upload one above and field apps will automatically receive it.';
+      latestBody.innerHTML = 'No APK uploaded yet. Drop an APK above and click Upload &amp; Publish to push it to field phones.';
     }
 
     tbody.innerHTML = releases.length
       ? releases
           .map(
             (r) => `<tr>
-              <td><strong>${r.source === 'github' ? esc(r.versionName) : `v${esc(r.versionName)}`}</strong><div class="muted" style="font-size:0.71rem;">${r.source === 'github' ? esc(r.versionCode) : `Build ${esc(r.versionCode)}`}</div></td>
+              <td><strong>${r.source === 'github' ? esc(r.versionName) : `v${esc(r.versionName)}`}</strong><div class="muted" style="font-size:0.71rem;">${r.source === 'github' ? esc(r.versionCode) : `Build ${esc(r.versionCode)}${r.forceUpdate ? ' · Force' : ''}`}</div></td>
               <td><code>${esc(r.fileName)}</code></td>
               <td>${esc(formatBytes(r.sizeBytes))}</td>
               <td class="small">${esc((r.uploadedAt || '').slice(0, 16).replace('T', ' '))}</td>
               <td>
                 <div style="display:flex;gap:6px;">
                   <a class="btn btn-outline btn-xs" href="${esc(r.downloadUrl)}" download>Download</a>
-                  ${r.source === 'github' ? '' : `<button class="btn btn-danger-outline btn-xs" data-del-release="${esc(r.id)}">Delete</button>`}
+                  ${r.source === 'local' || (!r.source && !cloudMode) ? `<button class="btn btn-danger-outline btn-xs" data-del-release="${esc(r.id)}">Delete</button>` : ''}
                 </div>
               </td>
             </tr>`
@@ -2490,7 +2610,9 @@ function updateSelectedApkLabel(file) {
     relDropzone.classList.add('is-active');
   } else {
     relFileLabel.textContent = 'Select or drop an APK file';
-    relFileSub.textContent = 'Android package (.apk) · maximum 200 MB';
+    relFileSub.textContent = isAppsScriptMode()
+      ? 'Android package (.apk) · maximum 70 MB (direct in-app push updates)'
+      : 'Android package (.apk) · maximum 200 MB';
     relDropzone.classList.remove('is-active');
   }
 }
@@ -2512,17 +2634,120 @@ relDropzone?.addEventListener('drop', (e) => {
   }
 });
 
-document.getElementById('gh-refresh-releases')?.addEventListener('click', async () => {
-  await loadAppUpdates();
-  toast('Releases refreshed from GitHub.');
-});
-
-document.getElementById('release-upload-form')?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (isAppsScriptMode()) {
-    window.open('https://github.com/by-sachin/tanzania-survey-dashboard/releases/new', '_blank', 'noopener');
-    return;
+async function handleCloudApkPublish(file) {
+  const token = getStoredGhToken();
+  if (!token) {
+    document.getElementById('gh-token-input')?.focus();
+    throw new Error('Paste & save your one-time GitHub Publish Token above first.');
   }
+  if (file.size > 70 * 1024 * 1024) {
+    throw new Error('APK exceeds 70 MB direct-upload limit. Shrink APK or upload via GitHub Releases.');
+  }
+  const versionName = (document.getElementById('rel-version-name')?.value || '').trim();
+  const versionCodeRaw = (document.getElementById('rel-version-code')?.value || '').trim();
+  const versionCode = Number(versionCodeRaw);
+  const releaseNotes = (document.getElementById('rel-notes')?.value || '').trim();
+  const forceUpdate = Boolean(document.getElementById('rel-force-update')?.checked);
+
+  if (!versionName) {
+    document.getElementById('rel-version-name')?.focus();
+    throw new Error('Enter Version Name (for example: 1.2).');
+  }
+  if (!Number.isInteger(versionCode) || versionCode < 1) {
+    document.getElementById('rel-version-code')?.focus();
+    throw new Error('Enter a valid Build Number (for example: 3).');
+  }
+
+  const bar = document.getElementById('rel-progress-bar');
+  const pctEl = document.getElementById('rel-progress-pct');
+  const lblEl = document.getElementById('rel-progress-label');
+
+  lblEl.textContent = 'Preparing APK & SHA-256 checksum...';
+  bar.style.width = '5%';
+  pctEl.textContent = '5%';
+
+  const buffer = await file.arrayBuffer();
+  const sha256 = await sha256Hex(buffer);
+  const b64 = arrayBufferToBase64(buffer);
+
+  lblEl.textContent = `Uploading ${file.name}...`;
+  const apkBlobSha = await ghUploadBlobWithProgress(token, b64, (ratio) => {
+    const pct = Math.min(88, Math.max(8, Math.round(8 + ratio * 80)));
+    bar.style.width = `${pct}%`;
+    pctEl.textContent = `${pct}%`;
+  });
+
+  lblEl.textContent = 'Publishing release metadata...';
+  bar.style.width = '92%';
+  pctEl.textContent = '92%';
+
+  const uploadedAt = new Date().toISOString();
+  const shortSha = sha256.slice(0, 8);
+  const manifest = {
+    id: `cloud-${versionCode}-${shortSha}`,
+    versionCode,
+    versionName,
+    releaseNotes,
+    forceUpdate,
+    fileName: file.name,
+    sizeBytes: file.size,
+    sha256,
+    uploadedAt,
+    downloadUrl: `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/${GH_APK_BRANCH}/app-update.apk?v=${shortSha}`,
+  };
+  const metaBlobRes = await ghJsonRequest('POST', '/git/blobs', token, {
+    content: JSON.stringify(manifest, null, 2),
+    encoding: 'utf-8',
+  });
+  const metaBlobJson = await metaBlobRes.json().catch(() => ({}));
+  if (!metaBlobRes.ok || !metaBlobJson.sha) {
+    throw new Error(metaBlobJson.message || `Failed to write metadata (HTTP ${metaBlobRes.status})`);
+  }
+
+  // Create orphan tree & commit so previous APKs are replaced instead of bloating git history.
+  const treeRes = await ghJsonRequest('POST', '/git/trees', token, {
+    tree: [
+      { path: 'app-update.apk', mode: '100644', type: 'blob', sha: apkBlobSha },
+      { path: 'latest.json', mode: '100644', type: 'blob', sha: metaBlobJson.sha },
+    ],
+  });
+  const treeJson = await treeRes.json().catch(() => ({}));
+  if (!treeRes.ok || !treeJson.sha) {
+    throw new Error(treeJson.message || `Failed to build release tree (HTTP ${treeRes.status})`);
+  }
+
+  const commitRes = await ghJsonRequest('POST', '/git/commits', token, {
+    message: `Publish APK v${versionName} (Build ${versionCode})`,
+    tree: treeJson.sha,
+    parents: [],
+  });
+  const commitJson = await commitRes.json().catch(() => ({}));
+  if (!commitRes.ok || !commitJson.sha) {
+    throw new Error(commitJson.message || `Failed to create release commit (HTTP ${commitRes.status})`);
+  }
+
+  let refRes = await ghJsonRequest('PATCH', `/git/refs/heads/${GH_APK_BRANCH}`, token, {
+    sha: commitJson.sha,
+    force: true,
+  });
+  if (refRes.status === 404 || refRes.status === 422) {
+    refRes = await ghJsonRequest('POST', '/git/refs', token, {
+      ref: `refs/heads/${GH_APK_BRANCH}`,
+      sha: commitJson.sha,
+    });
+  }
+  const refJson = await refRes.json().catch(() => ({}));
+  if (!refRes.ok) {
+    throw new Error(refJson.message || `Failed to publish branch (HTTP ${refRes.status})`);
+  }
+
+  bar.style.width = '100%';
+  pctEl.textContent = '100%';
+  return manifest;
+}
+
+document.getElementById('release-upload-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
   const file = relFileInput.files[0];
 
   if (!file) return toast('Please choose an .apk file.', true);
@@ -2533,6 +2758,26 @@ document.getElementById('release-upload-form')?.addEventListener('submit', (e) =
   const bar = document.getElementById('rel-progress-bar');
   const pctEl = document.getElementById('rel-progress-pct');
   const lblEl = document.getElementById('rel-progress-label');
+
+  if (isAppsScriptMode()) {
+    btn.disabled = true;
+    wrap.classList.remove('hidden');
+    bar.style.width = '0%';
+    pctEl.textContent = '0%';
+    try {
+      const rel = await handleCloudApkPublish(file);
+      toast(`Published v${rel.versionName} (Build ${rel.versionCode})! All phones will now get the update popup.`);
+      document.getElementById('release-upload-form').reset();
+      updateSelectedApkLabel(null);
+      await loadAppUpdates();
+    } catch (err) {
+      toast(err.message || 'APK publish failed.', true);
+    } finally {
+      btn.disabled = false;
+      wrap.classList.add('hidden');
+    }
+    return;
+  }
 
   btn.disabled = true;
   wrap.classList.remove('hidden');
