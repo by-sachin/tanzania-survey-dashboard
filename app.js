@@ -2074,18 +2074,24 @@ function openTeamMemberModal(existing = null) {
     try {
       if (isEdit) {
         payload.active = document.getElementById('tm-active').checked;
-        await api(`/api/users/${encodeURIComponent(existing.id)}`, {
+        const res = await api(`/api/users/${encodeURIComponent(existing.id)}`, {
           method: 'PATCH',
           body: JSON.stringify(payload),
         });
+        if (!res.user && !res.updated) {
+          throw new Error('Update not saved. Please re-deploy the updated Google Apps Script (Code.gs) as a New version.');
+        }
         toast('Team member updated.');
       } else {
         payload.username = document.getElementById('tm-user').value.trim();
         payload.role = 'surveyor';
-        await api('/api/users', {
+        const res = await api('/api/users', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+        if (!res.user && !res.created) {
+          throw new Error('Member was not saved. Please re-deploy the updated Google Apps Script (Code.gs) as a New version.');
+        }
         toast('Team member added.');
       }
       document.getElementById('quick-modal').classList.add('hidden');
