@@ -31,9 +31,16 @@ const state = {
   notifPollTimer: null,
 };
 
+// Google Drive (Apps Script Web App) endpoint for live GitHub Pages hosting.
+// Paste your deployed https://script.google.com/macros/s/.../exec URL below.
+const GOOGLE_DRIVE_API_URL = '';
+
 const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 function resolveApiBase() {
   try {
+    if (!isLocalHost && GOOGLE_DRIVE_API_URL) {
+      return GOOGLE_DRIVE_API_URL.trim().replace(/\/+$/, '');
+    }
     const params = new URLSearchParams(window.location.search);
     const qp = params.get('api');
     if (qp) {
@@ -53,10 +60,37 @@ function resolveApiBase() {
 }
 
 let API_BASE = resolveApiBase();
+function isAppsScriptMode() {
+  return Boolean(API_BASE && API_BASE.includes('script.google.com/macros/'));
+}
 function apiUrl(path) {
   if (!path) return path;
   if (/^https?:\/\//i.test(path)) return path;
   return API_BASE ? `${API_BASE}${path.startsWith('/') ? path : `/${path}`}` : path;
+}
+
+async function callAppsScript(action, payload = {}, method = 'POST') {
+  if (method === 'GET') {
+    const qs = new URLSearchParams({ action, ...(state.token ? { token: state.token } : {}), ...payload });
+    const res = await fetch(`${API_BASE}?${qs.toString()}`, { cache: 'no-store' });
+    const json = await res.json();
+    if (json && json.error) {
+      if (json.status === 401) logout();
+      throw new Error(json.error);
+    }
+    return json;
+  }
+  const res = await fetch(API_BASE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, token: state.token || '', ...payload }),
+  });
+  const json = await res.json();
+  if (json && json.error) {
+    if (json.status === 401) logout();
+    throw new Error(json.error);
+  }
+  return json;
 }
 
 const esc = (s) => window.Charts.escapeHtml(s);
@@ -71,6 +105,13 @@ function toast(msg, isError = false) {
 }
 
 async function api(path, options = {}) {
+  if (isAppsScriptMode()) {
+    const method = (options.method || 'GET').toUpperCase();
+    const parsedBody = options.body ? JSON.parse(options.body) : {};
+    const [pathname, queryStr = ''] = path.split('?');
+    const query = Object.fromEntries(new URLSearchParams(queryStr).entries());
+    return callAppsScript('route', { method, path: pathname, query, body: parsedBody }, 'POST');
+  }
   const res = await fetch(apiUrl(path), {
     ...options,
     headers: {
@@ -149,9 +190,10 @@ function bhStatusClass(status) {
 
 async function loadLoginStats() {
   try {
-    const res = await fetch(apiUrl('/api/public/stats'), { cache: 'no-store' });
-    if (!res.ok) return;
-    const stats = await res.json();
+    const stats = isAppsScriptMode()
+      ? await callAppsScript('publicStats', {}, 'GET')
+      : await fetch(apiUrl('/api/public/stats'), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
+    if (!stats) return;
     const fmt = (n) => Number(n || 0).toLocaleString();
     const elRehab = document.getElementById('login-stat-rehab');
     const elBh = document.getElementById('login-stat-boreholes');
@@ -332,10 +374,12 @@ function startNotificationStream() {
   stopNotificationStream();
   if (!state.token) return;
 
-  // Fallback poll keeps badge accurate if SSE drops behind a proxy
+  // Poll keeps badge accurate in Google Drive mode and when SSE drops behind a proxy
   state.notifPollTimer = setInterval(() => {
     if (state.token) loadNotifications(false);
   }, 15000);
+
+  if (isAppsScriptMode()) return;
 
   const connect = async () => {
     if (!state.token) return;
@@ -2040,28 +2084,23 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const errEl = document.getElementById('login-error');
   errEl.classList.add('hidden');
-  const apiInput = document.getElementById('login-api-url');
-  if (apiInput && apiInput.value.trim()) {
-    API_BASE = apiInput.value.trim().replace(/\/+$/, '');
-    localStorage.setItem('tz_survey_api_url', API_BASE);
-  }
   try {
-    const res = await fetch(apiUrl('/api/auth/login'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: document.getElementById('login-username').value.trim(),
-        password: document.getElementById('login-password').value,
-      }),
-    });
-    const text = await res.text();
+    const username = document.getElementById('login-username').value.trim();
+    const password = document.getElementById('login-password').value;
     let json = null;
-    try { json = JSON.parse(text); } catch {}
-    if (!res.ok) {
-      if (!API_BASE && window.location.hostname.endsWith('github.io')) {
-        throw new Error('Connect a live backend Server URL above (GitHub Pages hosts static frontend files only).');
-      }
-      throw new Error(json?.error || `Login failed (HTTP ${res.status})`);
+    if (isAppsScriptMode()) {
+      json = await callAppsScript('login', { username, password }, 'POST');
+    } else if (!API_BASE && window.location.hostname.endsWith('github.io')) {
+      throw new Error('Google Drive dataset URL is not connected yet. Paste your Google Apps Script Web App URL to finish connecting.');
+    } else {
+      const res = await fetch(apiUrl('/api/auth/login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const text = await res.text();
+      try { json = JSON.parse(text); } catch {}
+      if (!res.ok) throw new Error(json?.error || `Login failed (HTTP ${res.status})`);
     }
     state.token = json.token;
     state.user = json.user;
@@ -2516,16 +2555,6 @@ document.getElementById('release-upload-form')?.addEventListener('submit', (e) =
       return false;
     }
   });
-})();
-
-(function initApiFieldVisibility() {
-  const wrap = document.getElementById('login-api-wrap');
-  const input = document.getElementById('login-api-url');
-  if (!wrap || !input) return;
-  if (API_BASE) input.value = API_BASE;
-  if (window.location.hostname.endsWith('github.io') || (!isLocalHost && !API_BASE)) {
-    wrap.classList.remove('hidden');
-  }
 })();
 
 loadLoginStats();
