@@ -1896,9 +1896,17 @@ function renderSurveyDetailPage(s, schema) {
   });
   container.querySelectorAll('[data-sd-sync-photos]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      const origText = btn.textContent;
       btn.disabled = true;
       btn.textContent = 'Syncing...';
-      await syncDrivePhotosFromDashboard(s.surveyId);
+      try {
+        await syncDrivePhotosFromDashboard(s.surveyId);
+      } finally {
+        if (btn.isConnected) {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      }
     });
   });
   container.querySelectorAll('[data-sd-photo]').forEach((img) => {
