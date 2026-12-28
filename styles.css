@@ -2689,6 +2689,84 @@ tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--primary); 
   display: block;
 }
 
+/* ---------------- Audit Logs ---------------- */
+.audit-kpi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 18px;
+}
+
+@media (max-width: 1100px) {
+  .audit-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .audit-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.team-kpi-icon.blue { background: #eff6ff; color: #2563eb; }
+.team-kpi-icon.amber { background: #fffbeb; color: #d97706; }
+
+.audit-auto-toggle {
+  margin: 0;
+  font-size: 0.76rem;
+  padding: 5px 10px;
+}
+
+.audit-row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.audit-row:hover {
+  background: #f8fafc;
+}
+
+.audit-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.audit-cat-AUTH { background: #f3e8ff; color: #6b21a8; }
+.audit-cat-SURVEY { background: #e0f2fe; color: #0369a1; }
+.audit-cat-USER { background: #ecfdf5; color: #047857; }
+.audit-cat-ASSIGNMENT { background: #fef3c7; color: #b45309; }
+.audit-cat-SYSTEM { background: #f1f5f9; color: #334155; }
+.audit-cat-SECURITY { background: #fee2e2; color: #b91c1c; }
+
+.audit-action-code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.73rem;
+  color: #0f172a;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.audit-details-pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 260px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 @media (max-width: 640px) {
   #cloud-release-meta > div:first-child {
     grid-template-columns: 1fr !important;

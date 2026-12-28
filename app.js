@@ -723,10 +723,19 @@ const SECTION_META = {
   team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
   'form-builder': ['Form Builder', 'Manage versioned Recce and Baseline schemas with conditional logic.', 'Form Builder'],
   admin: ['Sync & OneDrive', 'Configure Survey ID rules, resolve conflicts, and monitor sync activity.', 'Sync & OneDrive'],
+  'audit-logs': ['Audit Logs', 'Complete chronological trail of backend logins, logouts, surveys, approvals, and team actions.', 'Audit Logs'],
   updates: ['App Updates', 'Publish new Android APK releases for automatic verified updates on field devices.', 'App Updates'],
 };
 
+let _auditRefreshTimer = null;
+
 async function switchSection(section) {
+  if (section !== 'audit-logs' && _auditRefreshTimer) {
+    clearInterval(_auditRefreshTimer);
+    _auditRefreshTimer = null;
+    const autoEl = document.getElementById('audit-auto-refresh');
+    if (autoEl) autoEl.checked = false;
+  }
   state.section = section;
   state.activeSurveyDetail = null;
   document.querySelectorAll('.section-panel').forEach((el) => el.classList.add('hidden'));
@@ -766,6 +775,7 @@ async function switchSection(section) {
   if (section === 'form-builder') await loadFormBuilder();
   if (section === 'boreholes') await loadBoreholes();
   if (section === 'admin') await loadAdmin();
+  if (section === 'audit-logs') await loadAuditLogs();
   if (section === 'updates') await loadAppUpdates();
 }
 
@@ -3838,6 +3848,183 @@ document.getElementById('srv-clear-filters').addEventListener('click', () => {
   });
   syncSurveyDistrictDropdown();
   loadSurveys();
+});
+
+// ----- Audit Logs -----
+let _auditLogsCache = [];
+
+function formatAuditTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 19).replace('T', ' ');
+  return d.toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
+}
+
+function auditStatusPill(status) {
+  const s = String(status || 'success').toLowerCase();
+  if (s === 'error') return '<span class="pill pill-status-failed">Error</span>';
+  if (s === 'warning') return '<span class="pill pill-status-pending">Warning</span>';
+  return '<span class="pill pill-status-completed">Success</span>';
+}
+
+function openAuditLogDetail(entry) {
+  if (!entry) return;
+  document.getElementById('quick-modal-title').textContent = `Audit Event — ${entry.action}`;
+  const detailsText = entry.details && Object.keys(entry.details).length
+    ? JSON.stringify(entry.details, null, 2)
+    : '{}';
+  document.getElementById('quick-modal-body').innerHTML = `
+    <dl class="detail-kv">
+      <dt>Event ID</dt><dd><code>${esc(entry.id || '—')}</code></dd>
+      <dt>Timestamp</dt><dd>${esc(formatAuditTime(entry.timestamp))}<div class="muted small">${esc(entry.timestamp || '')}</div></dd>
+      <dt>Actor</dt><dd><strong>${esc(entry.actorName || 'System')}</strong> <span class="muted">(${esc(entry.actorRole || 'system')})</span>${entry.actorId ? `<div class="muted small">ID: ${esc(entry.actorId)}</div>` : ''}</dd>
+      <dt>Category</dt><dd><span class="audit-cat-pill audit-cat-${esc(entry.category || 'SYSTEM')}">${esc(entry.category || 'SYSTEM')}</span></dd>
+      <dt>Action</dt><dd><span class="audit-action-code">${esc(entry.action || '')}</span></dd>
+      <dt>Target</dt><dd>${esc([entry.entityType, entry.entityId].filter(Boolean).join(': ') || '—')}</dd>
+      <dt>Status</dt><dd>${auditStatusPill(entry.status)}</dd>
+      <dt>Summary</dt><dd>${esc(entry.summary || '—')}</dd>
+    </dl>
+    <div class="modal-section-title" style="margin-top:14px;">Metadata</div>
+    <pre class="audit-details-pre">${esc(detailsText)}</pre>
+  `;
+  document.getElementById('quick-modal').classList.remove('hidden');
+}
+
+function exportAuditLogsCsv() {
+  if (!_auditLogsCache.length) {
+    toast('No audit log rows to export.', true);
+    return;
+  }
+  const cols = ['id', 'timestamp', 'actorName', 'actorRole', 'actorId', 'category', 'action', 'entityType', 'entityId', 'status', 'summary', 'details'];
+  const csvEsc = (v) => {
+    const raw = typeof v === 'object' ? JSON.stringify(v) : String(v ?? '');
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replaceAll('"', '""')}"`;
+  };
+  const lines = [cols.join(',')];
+  for (const r of _auditLogsCache) {
+    lines.push(cols.map((c) => csvEsc(r[c])).join(','));
+  }
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast(`Exported ${_auditLogsCache.length} audit log events.`);
+}
+
+async function loadAuditLogs() {
+  const banner = document.getElementById('audit-status-banner');
+  const tbody = document.querySelector('#audit-table tbody');
+  const countEl = document.getElementById('audit-count');
+  if (!tbody) return;
+
+  const qs = new URLSearchParams();
+  qs.set('limit', '300');
+  const search = (document.getElementById('audit-search')?.value || '').trim();
+  const category = (document.getElementById('audit-category')?.value || '').trim();
+  const status = (document.getElementById('audit-status')?.value || '').trim();
+  const from = (document.getElementById('audit-from')?.value || '').trim();
+  const to = (document.getElementById('audit-to')?.value || '').trim();
+  if (search) qs.set('search', search);
+  if (category) qs.set('category', category);
+  if (status) qs.set('status', status);
+  if (from) qs.set('from', from);
+  if (to) qs.set('to', to);
+
+  try {
+    const res = await api(`/api/audit-logs?${qs.toString()}`);
+    if (banner) {
+      banner.classList.add('hidden');
+      banner.textContent = '';
+    }
+    const logs = Array.isArray(res?.logs) ? res.logs : [];
+    const counts = res?.counts || {};
+    _auditLogsCache = logs;
+
+    document.getElementById('audit-kpi-total').textContent = counts.total ?? logs.length;
+    document.getElementById('audit-kpi-auth').textContent = counts.auth ?? logs.filter((x) => x.category === 'AUTH').length;
+    document.getElementById('audit-kpi-survey').textContent = counts.survey ?? logs.filter((x) => x.category === 'SURVEY').length;
+    document.getElementById('audit-kpi-alerts').textContent = (counts.warnings || 0) + (counts.errors || 0);
+
+    if (countEl) {
+      countEl.textContent = `Showing ${logs.length} of ${res?.total ?? logs.length} event${(res?.total ?? logs.length) === 1 ? '' : 's'}`;
+    }
+
+    if (!logs.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:36px;">No audit events match the current filters.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = logs.map((e, i) => `
+      <tr class="audit-row" data-audit-idx="${i}">
+        <td style="white-space:nowrap;font-size:0.78rem;">${esc(formatAuditTime(e.timestamp))}</td>
+        <td>
+          <div style="font-weight:600;font-size:0.82rem;color:var(--text);">${esc(e.actorName || 'System')}</div>
+          <div class="muted" style="font-size:0.68rem;text-transform:uppercase;">${esc(e.actorRole || 'system')}</div>
+        </td>
+        <td><span class="audit-cat-pill audit-cat-${esc(e.category || 'SYSTEM')}">${esc(e.category || 'SYSTEM')}</span></td>
+        <td><span class="audit-action-code">${esc(e.action || '')}</span></td>
+        <td style="font-size:0.78rem;white-space:nowrap;">${esc([e.entityType, e.entityId].filter(Boolean).join(': ') || '—')}</td>
+        <td style="max-width:340px;font-size:0.8rem;">${esc(e.summary || '—')}</td>
+        <td style="text-align:right;white-space:nowrap;">${auditStatusPill(e.status)}</td>
+      </tr>`).join('');
+
+    tbody.querySelectorAll('[data-audit-idx]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const entry = _auditLogsCache[Number(row.dataset.auditIdx)];
+        if (entry) openAuditLogDetail(entry);
+      });
+    });
+  } catch (err) {
+    _auditLogsCache = [];
+    if (banner) {
+      banner.classList.remove('hidden');
+      banner.textContent = /not found|404/i.test(String(err.message || ''))
+        ? 'Backend audit log endpoint is not live yet. Paste and redeploy the updated Code.gs as a New version in Google Apps Script.'
+        : `Could not load audit logs: ${err.message}`;
+    }
+    tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:36px;">Audit logs unavailable until the updated backend is deployed.</td></tr>';
+  }
+}
+
+['audit-search', 'audit-category', 'audit-status', 'audit-from', 'audit-to'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener(id === 'audit-search' ? 'input' : 'change', () => {
+    clearTimeout(window._auditSearchTimer);
+    window._auditSearchTimer = setTimeout(() => loadAuditLogs(), id === 'audit-search' ? 220 : 0);
+  });
+});
+
+document.getElementById('audit-clear-btn')?.addEventListener('click', () => {
+  ['audit-search', 'audit-category', 'audit-status', 'audit-from', 'audit-to'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  loadAuditLogs();
+});
+
+document.getElementById('audit-refresh-btn')?.addEventListener('click', () => loadAuditLogs());
+document.getElementById('audit-export-btn')?.addEventListener('click', exportAuditLogsCsv);
+document.getElementById('audit-auto-refresh')?.addEventListener('change', (e) => {
+  if (_auditRefreshTimer) {
+    clearInterval(_auditRefreshTimer);
+    _auditRefreshTimer = null;
+  }
+  if (e.target.checked && state.section === 'audit-logs') {
+    _auditRefreshTimer = setInterval(() => {
+      if (state.section === 'audit-logs') loadAuditLogs();
+    }, 30000);
+    toast('Audit Logs auto-refresh enabled (every 30s).');
+  }
 });
 
 async function syncDrivePhotosFromDashboard(reopenSurveyId = '') {
