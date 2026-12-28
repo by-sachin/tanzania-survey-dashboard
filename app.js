@@ -354,6 +354,7 @@ async function initApp() {
     loadReferenceData().catch(() => {}),
     switchSection(state.section).catch(() => {}),
     loadNotifications(true).catch(() => {}),
+    checkAdminBroadcasts().catch(() => {}),
   ]);
   startNotificationStream();
 }
@@ -724,6 +725,7 @@ const SECTION_META = {
   'form-builder': ['Form Builder', 'Manage versioned Recce and Baseline schemas with conditional logic.', 'Form Builder'],
   admin: ['Sync & OneDrive', 'Configure Survey ID rules, resolve conflicts, and monitor sync activity.', 'Sync & OneDrive'],
   admins: ['Admin Control', 'Create and manage dashboard administrator accounts and access status.', 'Admin Control'],
+  notifications: ['Send Mobile Notification', 'Broadcast a notification to mobile field apps or selected users.', 'Notifications'],
   'audit-logs': ['Audit Logs', 'Complete chronological trail of backend logins, logouts, surveys, approvals, and team actions.', 'Audit Logs'],
   updates: ['App Updates', 'Publish new Android APK releases for automatic verified updates on field devices.', 'App Updates'],
 };
@@ -777,6 +779,7 @@ async function switchSection(section) {
   if (section === 'boreholes') await loadBoreholes();
   if (section === 'admin') await loadAdmin();
   if (section === 'admins') await loadAdmins();
+  if (section === 'notifications') await loadBroadcastStudio();
   if (section === 'audit-logs') await loadAuditLogs();
   if (section === 'updates') await loadAppUpdates();
 }
@@ -4292,6 +4295,290 @@ document.getElementById('admins-add-btn')?.addEventListener('click', () => openA
 document.getElementById('admins-refresh-btn')?.addEventListener('click', () => loadAdmins(true));
 document.getElementById('admins-search')?.addEventListener('input', () => loadAdmins(false));
 document.getElementById('admins-filter-status')?.addEventListener('change', () => loadAdmins(false));
+
+// ----- Send Mobile Notification Studio -----
+const _brcState = {
+  audience: 'mobile',
+  targetMode: 'all',
+  selectedIds: new Set(),
+  stats: null,
+  history: [],
+};
+
+function getBroadcastAudienceUsers() {
+  const all = Array.isArray(state.users) ? state.users : [];
+  return all.filter((u) => {
+    const isAdmin = String(u.role || '').toLowerCase() === 'admin';
+    return _brcState.audience === 'admin' ? isAdmin : !isAdmin;
+  });
+}
+
+function updateBroadcastUiLabels() {
+  const isAdminAud = _brcState.audience === 'admin';
+  const heading = document.getElementById('brc-form-heading');
+  const statsHeading = document.getElementById('brc-stats-heading');
+  const sendLabel = document.getElementById('brc-send-label');
+  const pickerPanel = document.getElementById('brc-picker-panel');
+  const selPill = document.getElementById('brc-selected-pill');
+
+  if (heading) heading.textContent = isAdminAud ? 'Web admin notification form' : 'Mobile push form';
+  if (statsHeading) statsHeading.textContent = isAdminAud ? 'Admin delivery status' : 'Mobile delivery status';
+
+  if (document.getElementById('brc-stat-active-lbl')) {
+    document.getElementById('brc-stat-active-lbl').textContent = isAdminAud ? 'ACTIVE ADMINS' : 'ACTIVE USERS';
+    document.getElementById('brc-stat-devices-lbl').textContent = isAdminAud ? 'ADMIN SESSIONS' : 'MOBILE DEVICES';
+    document.getElementById('brc-stat-users-lbl').textContent = isAdminAud ? 'ADMIN USERS' : 'MOBILE USERS';
+    document.getElementById('brc-stat-none-lbl').textContent = isAdminAud ? 'NO SESSION' : 'NO MOBILE APP';
+  }
+
+  document.querySelectorAll('[data-brc-audience]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.brcAudience === _brcState.audience);
+  });
+  document.querySelectorAll('[data-brc-mode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.brcMode === _brcState.targetMode);
+  });
+
+  if (pickerPanel) pickerPanel.classList.toggle('hidden', _brcState.targetMode !== 'selected');
+  if (selPill) selPill.textContent = `${_brcState.selectedIds.size} selected`;
+
+  if (sendLabel) {
+    if (_brcState.targetMode === 'selected') {
+      const n = _brcState.selectedIds.size;
+      const targetWord = isAdminAud ? 'admin' : 'user';
+      sendLabel.textContent = n > 0
+        ? `Send to ${n} selected ${targetWord}${n === 1 ? '' : 's'}`
+        : `Select ${targetWord}s to send`;
+    } else {
+      sendLabel.textContent = isAdminAud ? 'Send to web admins' : 'Send to mobile apps';
+    }
+  }
+}
+
+function renderBroadcastStats(stats) {
+  const isAdminAud = _brcState.audience === 'admin';
+  const s = stats || {};
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(Number(val || 0));
+  };
+  if (isAdminAud) {
+    setVal('brc-stat-active', s.activeAdmins);
+    setVal('brc-stat-devices', s.adminSessions);
+    setVal('brc-stat-users', s.adminUsers);
+    setVal('brc-stat-none', s.noAdminSession);
+  } else {
+    setVal('brc-stat-active', s.activeUsers);
+    setVal('brc-stat-devices', s.mobileDevices);
+    setVal('brc-stat-users', s.mobileUsers);
+    setVal('brc-stat-none', s.noMobileApp);
+  }
+}
+
+function renderBroadcastRecipients() {
+  const listEl = document.getElementById('brc-recipient-list');
+  if (!listEl) return;
+  const q = (document.getElementById('brc-recipient-search')?.value || '').trim().toLowerCase();
+  const pool = getBroadcastAudienceUsers().filter((u) => {
+    if (!q) return true;
+    return `${u.fullName || ''} ${u.username || ''} ${u.email || ''}`.toLowerCase().includes(q);
+  });
+
+  if (!pool.length) {
+    listEl.innerHTML = `<div class="muted small" style="padding:14px;text-align:center;">No ${_brcState.audience === 'admin' ? 'web admins' : 'mobile users'} found.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = pool.map((u) => {
+    const checked = _brcState.selectedIds.has(String(u.id)) ? 'checked' : '';
+    const inactiveTag = u.active ? '' : ' (Inactive)';
+    return `<label class="brc-user-row">
+      <input type="checkbox" data-brc-uid="${esc(u.id)}" ${checked} />
+      <div class="brc-user-info">
+        <span class="brc-user-name">${esc(u.fullName || u.username)}${esc(inactiveTag)}</span>
+        <span class="brc-user-sub">@${esc(u.username || '')}${u.email ? ' · ' + esc(u.email) : ''}</span>
+      </div>
+    </label>`;
+  }).join('');
+
+  listEl.querySelectorAll('[data-brc-uid]').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const uid = String(cb.dataset.brcUid);
+      if (cb.checked) _brcState.selectedIds.add(uid);
+      else _brcState.selectedIds.delete(uid);
+      updateBroadcastUiLabels();
+    });
+  });
+}
+
+function renderBroadcastHistory() {
+  const tbody = document.querySelector('#brc-history-table tbody');
+  if (!tbody) return;
+  const items = _brcState.history || [];
+  if (!items.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:30px;">No notifications sent yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = items.map((item) => {
+    const audClass = item.audience === 'admin' ? 'brc-aud-admin' : 'brc-aud-mobile';
+    const audLabel = item.audience === 'admin' ? 'Web admins' : 'Mobile';
+    const recipText = item.targetMode === 'selected'
+      ? `${item.targetUserIds?.length || 0} user(s): ${item.targetNames || ''}`
+      : (item.targetNames || (item.audience === 'admin' ? 'All Web Admins' : 'All Mobile Users'));
+    return `<tr>
+      <td style="white-space:nowrap;font-size:0.78rem;">${esc(formatAuditTime(item.createdAt))}</td>
+      <td><span class="brc-aud-pill ${audClass}">${esc(audLabel)}</span></td>
+      <td style="max-width:210px;font-size:0.78rem;">${esc(recipText)}</td>
+      <td style="max-width:340px;">
+        <div style="font-weight:600;font-size:0.82rem;color:var(--text);">${esc(item.title || '')}</div>
+        <div class="muted" style="font-size:0.76rem;line-height:1.35;">${esc(item.body || '')}</div>
+      </td>
+      <td style="white-space:nowrap;font-size:0.78rem;">${esc(item.sentByName || 'Admin')}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:600;">${Number(item.deliveredCount || 0)}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function loadBroadcastStudio(forceUsers = false) {
+  const banner = document.getElementById('brc-status-banner');
+  updateBroadcastUiLabels();
+  try {
+    if (forceUsers || !state.users.length) {
+      const uRes = await api('/api/users');
+      state.users = uRes.users || [];
+    }
+  } catch {}
+  renderBroadcastRecipients();
+
+  try {
+    const res = await api('/api/broadcasts');
+    if (banner) {
+      banner.classList.add('hidden');
+      banner.textContent = '';
+    }
+    _brcState.stats = res?.stats || {};
+    _brcState.history = Array.isArray(res?.history) ? res.history : [];
+    renderBroadcastStats(_brcState.stats);
+    renderBroadcastHistory();
+  } catch (err) {
+    if (banner) {
+      banner.classList.remove('hidden');
+      banner.textContent = /not found|404|unknown/i.test(String(err.message || ''))
+        ? 'Broadcast notification endpoint is not live yet. Paste and redeploy the updated Code.gs as a New version in Google Apps Script.'
+        : `Could not load notification status: ${err.message}`;
+    }
+    renderBroadcastStats({});
+    renderBroadcastHistory();
+  }
+}
+
+async function sendBroadcast(e) {
+  e.preventDefault();
+  const title = (document.getElementById('brc-title')?.value || '').trim();
+  const body = (document.getElementById('brc-body')?.value || '').trim();
+  if (!title || !body) {
+    toast('Enter both a title and description.', true);
+    return;
+  }
+  if (_brcState.targetMode === 'selected' && _brcState.selectedIds.size === 0) {
+    toast('Select at least one recipient user.', true);
+    return;
+  }
+
+  const sendBtn = document.getElementById('brc-send-btn');
+  if (sendBtn) sendBtn.disabled = true;
+  try {
+    const payload = {
+      audience: _brcState.audience,
+      targetMode: _brcState.targetMode,
+      targetUserIds: _brcState.targetMode === 'selected' ? Array.from(_brcState.selectedIds) : [],
+      title,
+      body,
+    };
+    const res = await api('/api/broadcasts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res?.sent && !res?.broadcast) {
+      throw new Error('Notification was not saved. Ensure updated Code.gs is deployed.');
+    }
+    document.getElementById('brc-title').value = '';
+    document.getElementById('brc-body').value = '';
+    _brcState.selectedIds.clear();
+    if (res.stats) _brcState.stats = res.stats;
+    if (res.broadcast) _brcState.history = [res.broadcast, ...(_brcState.history || [])];
+    updateBroadcastUiLabels();
+    renderBroadcastRecipients();
+    renderBroadcastStats(_brcState.stats);
+    renderBroadcastHistory();
+    toast(
+      _brcState.audience === 'admin'
+        ? 'Notification sent to web admin(s).'
+        : 'Notification queued for mobile app delivery on next sync.'
+    );
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
+async function checkAdminBroadcasts() {
+  if (!state.token) return;
+  const SEEN_KEY = 'oyu_seen_admin_broadcasts';
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { seen = []; }
+  const seenSet = new Set(Array.isArray(seen) ? seen.map(String) : []);
+  try {
+    const res = await api('/api/broadcasts/mine');
+    const items = Array.isArray(res?.broadcasts) ? res.broadcasts : [];
+    const fresh = items.filter((m) => m?.id && !seenSet.has(String(m.id)));
+    if (!fresh.length) return;
+    fresh.slice(0, 2).forEach((m) => {
+      toast(`${m.title}: ${m.body}`);
+    });
+    items.forEach((m) => { if (m?.id) seenSet.add(String(m.id)); });
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(Array.from(seenSet).slice(-100))); } catch {}
+  } catch {}
+}
+
+document.querySelectorAll('[data-brc-audience]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.brcAudience === 'admin' ? 'admin' : 'mobile';
+    if (_brcState.audience === next) return;
+    _brcState.audience = next;
+    _brcState.selectedIds.clear();
+    updateBroadcastUiLabels();
+    renderBroadcastRecipients();
+    renderBroadcastStats(_brcState.stats);
+  });
+});
+
+document.querySelectorAll('[data-brc-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    _brcState.targetMode = btn.dataset.brcMode === 'selected' ? 'selected' : 'all';
+    updateBroadcastUiLabels();
+    renderBroadcastRecipients();
+  });
+});
+
+document.getElementById('brc-recipient-search')?.addEventListener('input', () => renderBroadcastRecipients());
+document.getElementById('brc-select-all-btn')?.addEventListener('click', () => {
+  const q = (document.getElementById('brc-recipient-search')?.value || '').trim().toLowerCase();
+  getBroadcastAudienceUsers().forEach((u) => {
+    if (!q || `${u.fullName || ''} ${u.username || ''} ${u.email || ''}`.toLowerCase().includes(q)) {
+      _brcState.selectedIds.add(String(u.id));
+    }
+  });
+  updateBroadcastUiLabels();
+  renderBroadcastRecipients();
+});
+document.getElementById('brc-clear-sel-btn')?.addEventListener('click', () => {
+  _brcState.selectedIds.clear();
+  updateBroadcastUiLabels();
+  renderBroadcastRecipients();
+});
+document.getElementById('brc-refresh-btn')?.addEventListener('click', () => loadBroadcastStudio(true));
+document.getElementById('brc-form')?.addEventListener('submit', sendBroadcast);
 
 async function syncDrivePhotosFromDashboard(reopenSurveyId = '') {
   try {

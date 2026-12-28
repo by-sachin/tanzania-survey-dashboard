@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261228i" />
+  <link rel="stylesheet" href="styles.css?v=20261228j" />
 </head>
 <body>
   <!-- Login View -->
@@ -146,6 +146,12 @@
             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" />
           </svg>
           Admin Control
+        </button>
+        <button class="nav-item" data-section="notifications">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+          Notifications
         </button>
         <button class="nav-item" data-section="audit-logs">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -979,6 +985,157 @@
         </div>
       </section>
 
+      <!-- SECTION 5C: SEND MOBILE NOTIFICATION -->
+      <section id="section-notifications" class="section-panel hidden">
+        <div class="notif-studio-grid">
+          <div class="card notif-studio-card">
+            <div class="card-header" style="align-items:flex-start;gap:12px;">
+              <div>
+                <h3 id="brc-form-heading">Mobile push form</h3>
+                <div class="card-header-sub">This does not create records in the admin notification inbox.</div>
+              </div>
+              <button type="button" id="brc-refresh-btn" class="btn btn-outline btn-sm">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" />
+                </svg>
+                Refresh
+              </button>
+            </div>
+
+            <div class="brc-segmented" role="tablist" aria-label="Notification audience">
+              <button type="button" class="brc-seg-btn active" data-brc-audience="mobile">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="5" y="2" width="14" height="20" rx="2" /><line x1="12" y1="18" x2="12.01" y2="18" />
+                </svg>
+                Mobile users
+              </button>
+              <button type="button" class="brc-seg-btn" data-brc-audience="admin">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" />
+                </svg>
+                Web admins
+              </button>
+            </div>
+
+            <form id="brc-form" autocomplete="off">
+              <div class="brc-recipient-block">
+                <div class="brc-recipient-head">
+                  <span class="brc-field-label">Recipients</span>
+                  <div class="brc-mode-pills">
+                    <button type="button" class="brc-mode-btn active" data-brc-mode="all">All Users</button>
+                    <button type="button" class="brc-mode-btn" data-brc-mode="selected">Specific Users</button>
+                  </div>
+                </div>
+
+                <div id="brc-picker-panel" class="brc-picker-panel hidden">
+                  <div class="brc-picker-toolbar">
+                    <input type="search" id="brc-recipient-search" placeholder="Search name, username, or email..." />
+                    <button type="button" id="brc-select-all-btn" class="btn btn-outline btn-xs">Select all</button>
+                    <button type="button" id="brc-clear-sel-btn" class="btn btn-ghost btn-xs">Clear</button>
+                    <span id="brc-selected-pill" class="brc-count-pill">0 selected</span>
+                  </div>
+                  <div id="brc-recipient-list" class="brc-recipient-list"></div>
+                </div>
+              </div>
+
+              <label class="field">
+                <span>Title</span>
+                <input id="brc-title" type="text" maxlength="120" required placeholder="e.g. Field sync reminder" />
+              </label>
+
+              <label class="field">
+                <span>Description</span>
+                <textarea id="brc-body" rows="4" maxlength="1000" required placeholder="Write the notification message for your team..."></textarea>
+              </label>
+
+              <div id="brc-status-banner" class="hidden" style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:0.8rem;"></div>
+
+              <button type="submit" id="brc-send-btn" class="btn btn-primary brc-send-btn">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+                <span id="brc-send-label">Send to mobile apps</span>
+              </button>
+            </form>
+          </div>
+
+          <div class="card notif-studio-card">
+            <div class="card-header" style="align-items:flex-start;">
+              <div>
+                <h3 id="brc-stats-heading">Mobile delivery status</h3>
+                <div class="card-header-sub">Counts are based on active accounts and signed-in app sessions.</div>
+              </div>
+            </div>
+
+            <div class="brc-stats-grid">
+              <div class="brc-stat-tile">
+                <div class="brc-stat-icon">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg>
+                </div>
+                <div class="brc-stat-val" id="brc-stat-active">0</div>
+                <div class="brc-stat-lbl" id="brc-stat-active-lbl">ACTIVE USERS</div>
+              </div>
+
+              <div class="brc-stat-tile">
+                <div class="brc-stat-icon">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="5" y="2" width="14" height="20" rx="2" /><line x1="12" y1="18" x2="12.01" y2="18" />
+                  </svg>
+                </div>
+                <div class="brc-stat-val" id="brc-stat-devices">0</div>
+                <div class="brc-stat-lbl" id="brc-stat-devices-lbl">MOBILE DEVICES</div>
+              </div>
+
+              <div class="brc-stat-tile">
+                <div class="brc-stat-icon">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
+                  </svg>
+                </div>
+                <div class="brc-stat-val" id="brc-stat-users">0</div>
+                <div class="brc-stat-lbl" id="brc-stat-users-lbl">MOBILE USERS</div>
+              </div>
+
+              <div class="brc-stat-tile">
+                <div class="brc-stat-icon">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" />
+                  </svg>
+                </div>
+                <div class="brc-stat-val" id="brc-stat-none">0</div>
+                <div class="brc-stat-lbl" id="brc-stat-none-lbl">NO MOBILE APP</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px;">
+          <div class="card-header">
+            <div>
+              <h3>Sent Notifications History</h3>
+              <div class="card-header-sub">Announcements sent to mobile field apps and web administrators with delivery count.</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="brc-history-table" class="surveys-clean-table">
+              <thead>
+                <tr>
+                  <th>SENT AT</th>
+                  <th>AUDIENCE</th>
+                  <th>RECIPIENTS</th>
+                  <th>TITLE &amp; MESSAGE</th>
+                  <th>SENT BY</th>
+                  <th style="text-align:right;">DELIVERED</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- SECTION 6: APP UPDATES -->
       <section id="section-updates" class="section-panel hidden">
         <div class="card">
@@ -1141,6 +1298,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="charts.js?v=20261228c"></script>
   <script defer src="map.js?v=20261228d"></script>
-  <script defer src="app.js?v=20261228ag"></script>
+  <script defer src="app.js?v=20261228ah"></script>
 </body>
 </html>
