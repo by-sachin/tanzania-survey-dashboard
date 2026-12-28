@@ -727,7 +727,6 @@ function renderOverviewRecentTable(recent) {
     <tr class="ov-feed-row" data-ov-survey-id="${esc(r.surveyId)}" title="Click to inspect submission">
       <td>
         <div class="srv-bh-id">${esc(r.boreholeId)}</div>
-        <div class="srv-custom-id">${esc(r.surveyId)}</div>
       </td>
       <td>${surveyTypePill(r.surveyType)}</td>
       <td class="small">${esc(r.district || r.province || '—')}</td>
@@ -1032,7 +1031,6 @@ async function loadSurveys() {
       return `<tr>
         <td>
           <div class="srv-bh-id">${esc(s.boreholeId)}</div>
-          <div class="srv-custom-id">Custom ID: ${esc(s.surveyId)}</div>
         </td>
         <td>${surveyTypePill(s.surveyType)}</td>
         <td>${s.assignedTo ? esc(s.assignedTo) : '<span class="muted">—</span>'}</td>
@@ -1551,7 +1549,7 @@ function downloadSurveyPdf(s, sections, totalRecorded, score) {
   </style></head><body>
     <div class="head">
       <div><h1>OYU Green — ${esc(typeLabel)} Report</h1><div class="sub">Generated ${esc(new Date().toLocaleString())}</div></div>
-      <div style="text-align:right;"><strong>${esc(s.boreholeId)}</strong><div class="sub">Custom ID: ${esc(s.surveyId)}</div></div>
+      <div style="text-align:right;"><strong>${esc(s.boreholeId)}</strong></div>
     </div>
     <div class="grid">
       <div class="box">
@@ -1799,7 +1797,6 @@ function renderSurveyDetailPage(s, schema) {
           <div class="sd-summary-block">
             <div class="sd-eyebrow">Borehole</div>
             <div class="sd-bh-id">${esc(s.boreholeId || '—')}</div>
-            <div class="sd-custom-id-pill">Custom ID: ${esc(s.surveyId || '—')}</div>
           </div>
           <div class="sd-summary-block">
             <div class="sd-eyebrow">Survey Type</div>
