@@ -697,7 +697,7 @@ function syncSurveyCouncilDropdown() {
 const SECTION_META = {
   overview: ['Overview', 'Real-time summary of Recce & Baseline field surveys across Tanzania.', 'Overview'],
   surveys: ['Survey Management', '', 'Surveys'],
-  boreholes: ['Boreholes & GIS Map', 'Interactive spatial map and master dataset used for 10m GPS validation.', 'Boreholes & Map'],
+  boreholes: ['Boreholes & GIS Map', 'Interactive spatial map and master dataset used for 500m GPS validation.', 'Boreholes & Map'],
   team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
   'form-builder': ['Form Builder', 'Manage versioned Recce and Baseline schemas with conditional logic.', 'Form Builder'],
   admin: ['Sync & OneDrive', 'Configure Survey ID rules, resolve conflicts, and monitor sync activity.', 'Sync & OneDrive'],
