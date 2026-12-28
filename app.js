@@ -2004,17 +2004,17 @@ function openTeamMemberModal(existing = null) {
 
   document.getElementById('quick-modal-title').textContent = isEdit ? `Manage — ${existing.fullName}` : 'Add Team Member';
   document.getElementById('quick-modal-body').innerHTML = `
-    <form id="tm-form">
+    <form id="tm-form" autocomplete="off">
       <div class="grid-2" style="gap:10px;">
-        <label class="field"><span>Full Name *</span><input id="tm-name" required value="${esc(existing?.fullName || '')}" placeholder="Neema Juma" /></label>
-        <label class="field"><span>Username *</span><input id="tm-user" ${isEdit ? 'disabled' : 'required'} value="${esc(existing?.username || '')}" placeholder="surveyor4" /></label>
+        <label class="field"><span>Full Name *</span><input id="tm-name" name="member_full_name" autocomplete="off" required value="${esc(existing?.fullName || '')}" placeholder="Neema Juma" /></label>
+        <label class="field"><span>Username *</span><input id="tm-user" name="member_username" autocomplete="off" ${isEdit ? 'disabled' : 'required'} value="${esc(existing?.username || '')}" placeholder="surveyor4" /></label>
       </div>
       <div class="grid-2" style="gap:10px;">
-        <label class="field"><span>Email</span><input id="tm-email" type="email" value="${esc(existing?.email || '')}" placeholder="name@oyugreen.com" /></label>
-        <label class="field"><span>Phone</span><input id="tm-phone" value="${esc(existing?.phone || '')}" placeholder="+255 7..." /></label>
+        <label class="field"><span>Email</span><input id="tm-email" name="member_email" autocomplete="off" type="email" value="${esc(existing?.email || '')}" placeholder="name@oyugreen.com" /></label>
+        <label class="field"><span>Phone</span><input id="tm-phone" name="member_phone" autocomplete="off" value="${esc(existing?.phone || '')}" placeholder="+255 7..." /></label>
       </div>
       <div class="grid-2" style="gap:10px;">
-        <label class="field"><span>${isEdit ? 'New Password (optional)' : 'Password *'}</span><input id="tm-pass" type="password" ${isEdit ? '' : 'required'} placeholder="${isEdit ? 'Leave blank to keep' : 'field123'}" /></label>
+        <label class="field"><span>${isEdit ? 'New Password (optional)' : 'Password *'}</span><input id="tm-pass" name="member_password" autocomplete="new-password" type="password" ${isEdit ? '' : 'required'} placeholder="${isEdit ? 'Leave blank to keep' : 'field123'}" /></label>
         <label class="field"><span>KYC Status</span>
           <select id="tm-kyc">
             ${['Approved', 'Pending', 'Rejected'].map((k) => `<option value="${k}" ${(existing?.kycStatus || 'Approved') === k ? 'selected' : ''}>${k}</option>`).join('')}

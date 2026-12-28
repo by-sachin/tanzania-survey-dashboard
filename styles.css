@@ -2570,6 +2570,13 @@ tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--primary); 
   box-sizing: border-box;
 }
 
+.modal-body .field input:not([type="checkbox"]),
+.modal-body .field select {
+  height: 38px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
 @media (max-width: 640px) {
   #cloud-release-meta > div:first-child {
     grid-template-columns: 1fr !important;
