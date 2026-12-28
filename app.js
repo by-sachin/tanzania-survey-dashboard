@@ -778,6 +778,15 @@ async function loadOverview() {
     )
     .join('');
 
+  const dist = data.distribution || {
+    byProvince: data.byProvince || [],
+    byDistrict: data.byDistrict || [],
+    bySurveyor: data.bySurveyor || [],
+  };
+  const recentList = Array.isArray(data.recentSurveys)
+    ? data.recentSurveys
+    : state.overviewSurveys.slice(0, 10);
+
   renderOverviewActivityBlock(data);
   window.Charts.renderDonutAndCoverage(
     document.getElementById('chart-donut'),
@@ -788,10 +797,10 @@ async function loadOverview() {
   window.Charts.renderBoreholeHealthGauge(document.getElementById('chart-bh-health'), bh);
   window.Charts.renderSyncHealth(document.getElementById('chart-sync-health'), syncH);
   window.Charts.renderGpsQuality(document.getElementById('chart-gps-quality'), data.gpsQuality);
-  window.Charts.renderHorizontalBars(document.getElementById('chart-by-province'), data.distribution.byProvince, 'baseline');
-  window.Charts.renderHorizontalBars(document.getElementById('chart-by-district'), data.distribution.byDistrict);
-  window.Charts.renderSurveyorBars(document.getElementById('chart-by-surveyor'), data.distribution.bySurveyor);
-  renderOverviewRecentTable(data.recentSurveys);
+  window.Charts.renderHorizontalBars(document.getElementById('chart-by-province'), dist.byProvince || [], 'baseline');
+  window.Charts.renderHorizontalBars(document.getElementById('chart-by-district'), dist.byDistrict || []);
+  window.Charts.renderSurveyorBars(document.getElementById('chart-by-surveyor'), dist.bySurveyor || []);
+  renderOverviewRecentTable(recentList);
 
   // Overview GIS Map
   const toggleBtn = document.getElementById('ov-toggle-surveys');
