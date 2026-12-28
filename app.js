@@ -32,8 +32,7 @@ const state = {
 };
 
 // Google Drive (Apps Script Web App) endpoint for live GitHub Pages hosting.
-// Paste your deployed https://script.google.com/macros/s/.../exec URL below.
-const GOOGLE_DRIVE_API_URL = '';
+const GOOGLE_DRIVE_API_URL = 'https://script.google.com/macros/s/AKfycbzUJTahRU0XmKTsDysRFuOZkmTDhW7UPw7nYecqAMwSyd9IhtaMQjaVMXamUFEbnqF1/exec';
 
 const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 function resolveApiBase() {
@@ -489,8 +488,10 @@ async function loadReferenceData() {
 
   const badge = document.getElementById('onedrive-badge');
   const dot = document.getElementById('onedrive-dot');
-  const isLive = cfgRes.onedrive.mode === 'graph';
-  badge.textContent = isLive ? 'OneDrive: Graph Live' : 'OneDrive: Local Staging';
+  const mode = cfgRes?.onedrive?.mode;
+  const isGoogleDrive = mode === 'google_drive';
+  const isLive = mode === 'graph' || isGoogleDrive;
+  badge.textContent = isGoogleDrive ? 'Google Drive: Live' : isLive ? 'OneDrive: Graph Live' : 'OneDrive: Local Staging';
   dot.classList.toggle('local', !isLive);
 
   populateFilterDropdowns();
@@ -668,9 +669,26 @@ async function loadOverview() {
   ]);
 
   state.lastOverviewData = data;
-  const s = data.summary;
+  const s = {
+    totalSurveys: 0,
+    totalRecce: 0,
+    totalBaseline: 0,
+    todayRecce: 0,
+    todayBaseline: 0,
+    activeSurveyors: 0,
+    pendingSync: 0,
+    failedSync: 0,
+    openConflicts: 0,
+    ...(data.summary || {}),
+  };
   const bh = data.boreholeHealth || { total: state.boreholes.length, active: 0, needsRepair: 0, inactive: 0 };
-  const syncH = data.syncHealth || { synced: 0, pending: s.pendingSync, failed: s.failedSync, openConflicts: s.openConflicts, successRate: 100 };
+  const syncH = data.syncHealth || {
+    synced: s.syncedCount ?? s.totalSurveys,
+    pending: s.pendingSync ?? s.pendingCount ?? 0,
+    failed: s.failedSync ?? s.failedCount ?? 0,
+    openConflicts: s.openConflicts ?? 0,
+    successRate: 100,
+  };
   state.overviewSurveys = allSurveysRes.surveys || [];
 
   const updatedEl = document.getElementById('ov-last-updated');
