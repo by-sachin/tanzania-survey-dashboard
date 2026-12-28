@@ -812,12 +812,16 @@
                   <input id="gh-token-input" type="password" autocomplete="off" placeholder="github_pat_... (stored only in this browser)" style="flex:1;min-width:0;" />
                   <button id="gh-token-save" type="button" class="btn btn-outline btn-sm">Save</button>
                 </div>
-                <div class="muted" style="font-size:0.72rem;margin-top:6px;line-height:1.4;">
+                <div class="muted" style="font-size:0.72rem;margin-top:6px;line-height:1.45;">
                   Create a fine-grained token at
-                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub Tokens</a>
-                  scoped to <code>tanzania-survey-dashboard</code> with <strong>Contents: Read and write</strong>.
+                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub Tokens</a>:
+                  set <strong>Repository access</strong> to <strong>Only select repositories → <code>tanzania-survey-dashboard</code></strong>
+                  (not <em>Public Repositories (read-only)</em>), then set
+                  <strong>Repository permissions → Contents: Read and write</strong>.
+                  (Classic token alternative: enable <code>repo</code> scope.)
                   Saved only in this browser — never committed or shared.
                 </div>
+                <div id="gh-token-feedback" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;font-size:0.74rem;line-height:1.45;"></div>
               </div>
             </div>
             <label id="rel-dropzone" for="rel-file" class="dropzone">
@@ -925,6 +929,6 @@
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="charts.js"></script>
   <script src="map.js?v=20261228a"></script>
-  <script src="app.js?v=20261228j"></script>
+  <script src="app.js?v=20261228k"></script>
 </body>
 </html>

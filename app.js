@@ -100,7 +100,7 @@ function toast(msg, isError = false) {
   el.classList.toggle('is-error', isError);
   el.classList.remove('hidden');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+  toast._t = setTimeout(() => el.classList.add('hidden'), isError ? 6000 : 3200);
 }
 
 async function api(path, options = {}) {
@@ -2395,6 +2395,63 @@ function getStoredGhToken() {
   try { return localStorage.getItem(GH_TOKEN_STORAGE_KEY) || ''; } catch { return ''; }
 }
 
+function setGhTokenFeedback(msg, isError = false) {
+  const el = document.getElementById('gh-token-feedback');
+  if (!el) return;
+  if (!msg) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  el.classList.remove('hidden');
+  el.textContent = msg;
+  el.style.background = isError ? '#fef2f2' : '#ecfdf5';
+  el.style.border = `1px solid ${isError ? '#fecaca' : '#a7f3d0'}`;
+  el.style.color = isError ? '#991b1b' : '#065f46';
+}
+
+function formatGhError(status, message, isRepoCheck = false) {
+  const raw = String(message || '').trim();
+  const lower = raw.toLowerCase();
+  if (status === 401 || lower.includes('bad credentials')) {
+    return 'GitHub token is invalid or expired. Generate a new token and save it above.';
+  }
+  if (
+    status === 403 ||
+    lower.includes('resource not accessible by personal access token') ||
+    lower.includes('must have push access')
+  ) {
+    return `Token lacks write permission for ${GH_OWNER}/${GH_REPO}. In GitHub Fine-grained tokens, change Repository access from "Public Repositories (read-only)" to "Only select repositories → ${GH_REPO}", set Repository permissions → Contents: Read and write, then save the updated token. (Classic tokens require the "repo" scope.)`;
+  }
+  if (isRepoCheck && status === 404) {
+    return `Repository ${GH_OWNER}/${GH_REPO} is not accessible with this token. Verify Repository access includes ${GH_REPO}.`;
+  }
+  return raw || `GitHub request failed (HTTP ${status})`;
+}
+
+async function verifyGhTokenAccess(token) {
+  const res = await ghJsonRequest('GET', '', token);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(formatGhError(res.status, json.message, true));
+  }
+  const scopesHeader = res.headers.get('x-oauth-scopes');
+  if (scopesHeader !== null) {
+    const scopes = scopesHeader
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!scopes.includes('repo') && !scopes.includes('public_repo')) {
+      throw new Error(
+        `Classic GitHub token is missing the "repo" (or "public_repo") scope needed to publish to ${GH_OWNER}/${GH_REPO}.`
+      );
+    }
+  } else if (json.permissions && json.permissions.push === false) {
+    throw new Error(formatGhError(403, 'Resource not accessible by personal access token', true));
+  }
+  return json;
+}
+
 function updateGhTokenUi() {
   const statusEl = document.getElementById('gh-token-status');
   const clearBtn = document.getElementById('gh-token-clear');
@@ -2412,18 +2469,38 @@ function updateGhTokenUi() {
   }
 }
 
-document.getElementById('gh-token-save')?.addEventListener('click', () => {
+document.getElementById('gh-token-save')?.addEventListener('click', async () => {
   const inputEl = document.getElementById('gh-token-input');
+  const saveBtn = document.getElementById('gh-token-save');
+  const statusEl = document.getElementById('gh-token-status');
   const val = (inputEl?.value || '').trim();
   if (!val) return toast('Paste your GitHub token first.', true);
-  try { localStorage.setItem(GH_TOKEN_STORAGE_KEY, val); } catch {}
-  if (inputEl) inputEl.value = '';
-  updateGhTokenUi();
-  toast('GitHub publish token saved in this browser.');
+
+  if (saveBtn) saveBtn.disabled = true;
+  setGhTokenFeedback('Checking token permissions with GitHub...', false);
+  try {
+    await verifyGhTokenAccess(val);
+    try { localStorage.setItem(GH_TOKEN_STORAGE_KEY, val); } catch {}
+    if (inputEl) inputEl.value = '';
+    updateGhTokenUi();
+    setGhTokenFeedback(`Token verified for ${GH_OWNER}/${GH_REPO} and saved in this browser.`, false);
+    toast('GitHub publish token verified & saved.');
+  } catch (err) {
+    if (statusEl) {
+      statusEl.className = 'pill pill-danger';
+      statusEl.textContent = 'Invalid / Read-only';
+    }
+    const msg = err.message || 'Could not verify GitHub token.';
+    setGhTokenFeedback(msg, true);
+    toast(msg, true);
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
 });
 
 document.getElementById('gh-token-clear')?.addEventListener('click', () => {
   try { localStorage.removeItem(GH_TOKEN_STORAGE_KEY); } catch {}
+  setGhTokenFeedback('', false);
   updateGhTokenUi();
   toast('GitHub token removed from this browser.');
 });
@@ -2473,7 +2550,7 @@ function ghUploadBlobWithProgress(token, base64Content, onProgress) {
       if (xhr.status >= 200 && xhr.status < 300 && json.sha) {
         resolve(json.sha);
       } else {
-        reject(new Error(json.message || `GitHub upload failed (HTTP ${xhr.status})`));
+        reject(new Error(formatGhError(xhr.status, json.message)));
       }
     };
     xhr.onerror = () => reject(new Error('Network error while uploading APK to GitHub.'));
@@ -2676,24 +2753,15 @@ async function handleCloudApkPublish(file) {
   const pctEl = document.getElementById('rel-progress-pct');
   const lblEl = document.getElementById('rel-progress-label');
 
-  lblEl.textContent = 'Preparing APK & SHA-256 checksum...';
+  lblEl.textContent = 'Verifying token & preparing APK...';
   bar.style.width = '5%';
   pctEl.textContent = '5%';
 
+  setGhTokenFeedback('', false);
+  await verifyGhTokenAccess(token);
+
   const buffer = await file.arrayBuffer();
   const sha256 = await sha256Hex(buffer);
-  const b64 = arrayBufferToBase64(buffer);
-
-  lblEl.textContent = `Uploading ${file.name}...`;
-  const apkBlobSha = await ghUploadBlobWithProgress(token, b64, (ratio) => {
-    const pct = Math.min(88, Math.max(8, Math.round(8 + ratio * 80)));
-    bar.style.width = `${pct}%`;
-    pctEl.textContent = `${pct}%`;
-  });
-
-  lblEl.textContent = 'Publishing release metadata...';
-  bar.style.width = '92%';
-  pctEl.textContent = '92%';
 
   const uploadedAt = new Date().toISOString();
   const shortSha = sha256.slice(0, 8);
@@ -2709,14 +2777,31 @@ async function handleCloudApkPublish(file) {
     uploadedAt,
     downloadUrl: `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/${GH_APK_BRANCH}/app-update.apk?v=${shortSha}`,
   };
+
+  // Upload tiny metadata blob FIRST to validate Contents write permission before uploading the full APK.
+  lblEl.textContent = 'Checking write access with metadata...';
   const metaBlobRes = await ghJsonRequest('POST', '/git/blobs', token, {
     content: JSON.stringify(manifest, null, 2),
     encoding: 'utf-8',
   });
   const metaBlobJson = await metaBlobRes.json().catch(() => ({}));
   if (!metaBlobRes.ok || !metaBlobJson.sha) {
-    throw new Error(metaBlobJson.message || `Failed to write metadata (HTTP ${metaBlobRes.status})`);
+    throw new Error(formatGhError(metaBlobRes.status, metaBlobJson.message));
   }
+
+  lblEl.textContent = `Uploading ${file.name}...`;
+  bar.style.width = '8%';
+  pctEl.textContent = '8%';
+  const b64 = arrayBufferToBase64(buffer);
+  const apkBlobSha = await ghUploadBlobWithProgress(token, b64, (ratio) => {
+    const pct = Math.min(90, Math.max(8, Math.round(8 + ratio * 82)));
+    bar.style.width = `${pct}%`;
+    pctEl.textContent = `${pct}%`;
+  });
+
+  lblEl.textContent = 'Publishing release metadata...';
+  bar.style.width = '94%';
+  pctEl.textContent = '94%';
 
   // Create orphan tree & commit so previous APKs are replaced instead of bloating git history.
   const treeRes = await ghJsonRequest('POST', '/git/trees', token, {
@@ -2727,7 +2812,7 @@ async function handleCloudApkPublish(file) {
   });
   const treeJson = await treeRes.json().catch(() => ({}));
   if (!treeRes.ok || !treeJson.sha) {
-    throw new Error(treeJson.message || `Failed to build release tree (HTTP ${treeRes.status})`);
+    throw new Error(formatGhError(treeRes.status, treeJson.message));
   }
 
   const commitRes = await ghJsonRequest('POST', '/git/commits', token, {
@@ -2737,7 +2822,7 @@ async function handleCloudApkPublish(file) {
   });
   const commitJson = await commitRes.json().catch(() => ({}));
   if (!commitRes.ok || !commitJson.sha) {
-    throw new Error(commitJson.message || `Failed to create release commit (HTTP ${commitRes.status})`);
+    throw new Error(formatGhError(commitRes.status, commitJson.message));
   }
 
   let refRes = await ghJsonRequest('PATCH', `/git/refs/heads/${GH_APK_BRANCH}`, token, {
@@ -2752,7 +2837,7 @@ async function handleCloudApkPublish(file) {
   }
   const refJson = await refRes.json().catch(() => ({}));
   if (!refRes.ok) {
-    throw new Error(refJson.message || `Failed to publish branch (HTTP ${refRes.status})`);
+    throw new Error(formatGhError(refRes.status, refJson.message));
   }
 
   bar.style.width = '100%';
@@ -2785,7 +2870,11 @@ document.getElementById('release-upload-form')?.addEventListener('submit', async
       updateSelectedApkLabel(null);
       await loadAppUpdates();
     } catch (err) {
-      toast(err.message || 'APK publish failed.', true);
+      const msg = err.message || 'APK publish failed.';
+      if (msg.toLowerCase().includes('token')) {
+        setGhTokenFeedback(msg, true);
+      }
+      toast(msg, true);
     } finally {
       btn.disabled = false;
       wrap.classList.add('hidden');
