@@ -1,0 +1,2536 @@
+'use strict';
+
+const state = {
+  token: localStorage.getItem('tz_survey_token') || '',
+  user: JSON.parse(localStorage.getItem('tz_survey_user') || 'null'),
+  section: 'overview',
+  surveyTab: 'RECCE',
+  builderType: 'RECCE',
+  builderFields: [],
+  builderTitle: '',
+  projects: [],
+  users: [],
+  boreholes: [],
+  assignments: [],
+  tanzaniaCodes: [],
+  overviewSurveys: [],
+  overviewShowSurveys: true,
+  bhStatusFilter: '',
+  bhSelectedId: null,
+  formsHistory: [],
+  surveys: [],
+  overviewPreset: '30d',
+  overviewFrom: '',
+  overviewTo: '',
+  activityMode: 'daily',
+  lastOverviewData: null,
+  notifications: [],
+  unreadNotifications: 0,
+  notifSeenIds: new Set(),
+  notifAbort: null,
+  notifPollTimer: null,
+};
+
+const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+function resolveApiBase() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const qp = params.get('api');
+    if (qp) {
+      const cleaned = qp.trim().replace(/\/+$/, '');
+      localStorage.setItem('tz_survey_api_url', cleaned);
+      params.delete('api');
+      const nextUrl = window.location.pathname + (params.toString() ? `?${params.toString()}` : '') + window.location.hash;
+      window.history.replaceState({}, '', nextUrl);
+      return cleaned;
+    }
+    if (!isLocalHost) {
+      const saved = (localStorage.getItem('tz_survey_api_url') || '').trim().replace(/\/+$/, '');
+      if (saved) return saved;
+    }
+  } catch {}
+  return '';
+}
+
+let API_BASE = resolveApiBase();
+function apiUrl(path) {
+  if (!path) return path;
+  if (/^https?:\/\//i.test(path)) return path;
+  return API_BASE ? `${API_BASE}${path.startsWith('/') ? path : `/${path}`}` : path;
+}
+
+const esc = (s) => window.Charts.escapeHtml(s);
+
+function toast(msg, isError = false) {
+  const el = document.getElementById('global-toast');
+  el.textContent = msg;
+  el.classList.toggle('is-error', isError);
+  el.classList.remove('hidden');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(apiUrl(path), {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  if (res.status === 401) {
+    logout();
+    throw new Error('Session expired. Please sign in again.');
+  }
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch {}
+  if (!res.ok) throw new Error(json?.error || json?.message || `HTTP ${res.status}`);
+  return json;
+}
+
+function isoDate(daysAgo = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return d.toISOString().slice(0, 10);
+}
+
+function initials(name) {
+  return String(name || 'AD')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0] || '')
+    .join('')
+    .toUpperCase() || 'AD';
+}
+
+function applyPreset(preset) {
+  state.overviewPreset = preset;
+  const today = isoDate(0);
+  if (preset === 'today') {
+    state.overviewFrom = today;
+    state.overviewTo = today;
+  } else if (preset === '7d') {
+    state.overviewFrom = isoDate(6);
+    state.overviewTo = today;
+  } else if (preset === '30d') {
+    state.overviewFrom = isoDate(29);
+    state.overviewTo = today;
+  } else if (preset === 'month') {
+    state.overviewFrom = today.slice(0, 8) + '01';
+    state.overviewTo = today;
+  } else {
+    state.overviewFrom = '';
+    state.overviewTo = '';
+  }
+  const fromEl = document.getElementById('overview-from');
+  const toEl = document.getElementById('overview-to');
+  if (fromEl) fromEl.value = state.overviewFrom;
+  if (toEl) toEl.value = state.overviewTo;
+  document.querySelectorAll('#date-presets .chip').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.preset === preset);
+  });
+}
+
+function syncBadge(status) {
+  if (status === 'synced') return '<span class="pill pill-success">Synced</span>';
+  if (status === 'failed') return '<span class="pill pill-danger">Failed</span>';
+  if (status === 'syncing') return '<span class="pill pill-info">Syncing</span>';
+  return '<span class="pill pill-warning">Pending</span>';
+}
+
+function bhStatusClass(status) {
+  if (status === 'Active') return 'pill-success';
+  if (status === 'Needs Repair') return 'pill-warning';
+  return 'pill-danger';
+}
+
+async function loadLoginStats() {
+  try {
+    const res = await fetch(apiUrl('/api/public/stats'), { cache: 'no-store' });
+    if (!res.ok) return;
+    const stats = await res.json();
+    const fmt = (n) => Number(n || 0).toLocaleString();
+    const elRehab = document.getElementById('login-stat-rehab');
+    const elBh = document.getElementById('login-stat-boreholes');
+    const elSrv = document.getElementById('login-stat-surveys');
+    const elHh = document.getElementById('login-stat-households');
+    if (elRehab) elRehab.textContent = fmt(stats.rehabCompleted);
+    if (elBh) elBh.textContent = fmt(stats.boreholesTracked);
+    if (elSrv) elSrv.textContent = fmt(stats.surveysCompleted);
+    if (elHh) elHh.textContent = fmt(stats.householdsServed);
+  } catch {}
+}
+
+// ----- Auth -----
+function logout() {
+  stopNotificationStream();
+  state.token = '';
+  state.user = null;
+  state.notifications = [];
+  state.unreadNotifications = 0;
+  state.notifSeenIds = new Set();
+  renderNotifications();
+  localStorage.removeItem('tz_survey_token');
+  localStorage.removeItem('tz_survey_user');
+  document.getElementById('notif-dropdown')?.classList.add('hidden');
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('login-view').classList.remove('hidden');
+  loadLoginStats();
+}
+
+async function initApp() {
+  if (!state.token) {
+    logout();
+    return;
+  }
+  document.getElementById('login-view').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+  const fullName = state.user?.fullName || 'User';
+  document.getElementById('current-user-name').textContent = fullName;
+  document.getElementById('current-user-avatar').textContent = initials(fullName);
+  document.getElementById('current-user-role').textContent = state.user?.role || '';
+  applyPreset('30d');
+  bindNotificationUI();
+  await loadReferenceData();
+  await Promise.all([switchSection(state.section), loadNotifications(true)]);
+  startNotificationStream();
+}
+
+// ----- Real-Time Survey Notifications -----
+function relativeTime(iso) {
+  if (!iso) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+function updateDesktopAlertButton() {
+  const btn = document.getElementById('notif-enable-desktop-btn');
+  if (!btn) return;
+  const supported = typeof window.Notification !== 'undefined';
+  btn.classList.toggle('hidden', !supported || Notification.permission !== 'default');
+}
+
+function renderNotifications() {
+  const badge = document.getElementById('notif-badge');
+  const listEl = document.getElementById('notif-list');
+  const readAllBtn = document.getElementById('notif-read-all-btn');
+  const unread = Number(state.unreadNotifications || 0);
+  if (badge) {
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.classList.toggle('hidden', unread <= 0);
+  }
+  if (readAllBtn) readAllBtn.classList.toggle('hidden', unread <= 0);
+  updateDesktopAlertButton();
+  if (!listEl) return;
+
+  if (!state.notifications.length) {
+    listEl.innerHTML = '<div class="notif-empty">No new survey notifications yet.</div>';
+    return;
+  }
+  listEl.innerHTML = state.notifications.map((n) => `
+    <button class="notif-item ${n.isRead ? '' : 'is-unread'}" type="button" data-notif-id="${esc(n.id)}" data-survey-id="${esc(n.surveyId || '')}">
+      <span class="notif-dot"></span>
+      <div class="notif-content">
+        <div class="notif-title-row">
+          <span class="notif-title">${esc(n.title)}</span>
+          <span class="notif-time">${esc(relativeTime(n.createdAt))}</span>
+        </div>
+        <div class="notif-msg">${esc(n.message)}</div>
+      </div>
+    </button>
+  `).join('');
+}
+
+async function loadNotifications(initial = false) {
+  if (!state.token) return;
+  try {
+    const res = await api('/api/notifications?limit=40');
+    const items = Array.isArray(res.notifications) ? res.notifications : [];
+    if (!initial) {
+      const fresh = items.filter((n) => !state.notifSeenIds.has(n.id) && !n.isRead);
+      for (const n of fresh.slice().reverse()) {
+        handleIncomingNotification(n, false);
+      }
+    }
+    state.notifications = items;
+    state.unreadNotifications = Number(res.unreadCount || 0);
+    items.forEach((n) => state.notifSeenIds.add(n.id));
+    renderNotifications();
+  } catch {}
+}
+
+function handleIncomingNotification(n, prepend = true) {
+  if (!n || !n.id || state.notifSeenIds.has(n.id)) return;
+  state.notifSeenIds.add(n.id);
+  if (prepend) {
+    state.notifications = [n, ...state.notifications].slice(0, 40);
+    if (!n.isRead) state.unreadNotifications += 1;
+    renderNotifications();
+  }
+  const bell = document.getElementById('notif-bell-btn');
+  if (bell) {
+    bell.classList.remove('has-pulse');
+    void bell.offsetWidth;
+    bell.classList.add('has-pulse');
+  }
+  toast(n.message || n.title || 'New survey submitted.');
+
+  if (typeof window.Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+    try {
+      const desktop = new Notification(n.title || 'New Survey Submitted', { body: n.message || '' });
+      desktop.onclick = () => {
+        window.focus();
+        desktop.close();
+        if (n.surveyId) openNotificationSurvey(n.id, n.surveyId);
+      };
+    } catch {}
+  }
+
+  if (n.type === 'survey_submitted') {
+    if (state.section === 'overview') loadOverview().catch(() => {});
+    else if (state.section === 'surveys') loadSurveys().catch(() => {});
+  }
+}
+
+async function openNotificationSurvey(notifId, surveyId) {
+  document.getElementById('notif-dropdown')?.classList.add('hidden');
+  document.getElementById('notif-bell-btn')?.setAttribute('aria-expanded', 'false');
+  const item = state.notifications.find((x) => x.id === notifId);
+  if (item && !item.isRead) {
+    item.isRead = true;
+    state.unreadNotifications = Math.max(0, state.unreadNotifications - 1);
+    renderNotifications();
+    api(`/api/notifications/${encodeURIComponent(notifId)}/read`, { method: 'PATCH' }).catch(() => {});
+  }
+  if (!surveyId) return;
+  try {
+    const res = await api(`/api/surveys/${encodeURIComponent(surveyId)}`);
+    if (res?.survey) openSurveyDetail(res.survey);
+  } catch (err) {
+    toast(err.message || 'Could not load survey details.', true);
+  }
+}
+
+function stopNotificationStream() {
+  if (state.notifAbort) {
+    try { state.notifAbort.abort(); } catch {}
+    state.notifAbort = null;
+  }
+  if (state.notifPollTimer) {
+    clearInterval(state.notifPollTimer);
+    state.notifPollTimer = null;
+  }
+}
+
+function startNotificationStream() {
+  stopNotificationStream();
+  if (!state.token) return;
+
+  // Fallback poll keeps badge accurate if SSE drops behind a proxy
+  state.notifPollTimer = setInterval(() => {
+    if (state.token) loadNotifications(false);
+  }, 15000);
+
+  const connect = async () => {
+    if (!state.token) return;
+    const ctrl = new AbortController();
+    state.notifAbort = ctrl;
+    try {
+      const res = await fetch(apiUrl('/api/notifications/stream'), {
+        headers: { Authorization: `Bearer ${state.token}` },
+        signal: ctrl.signal,
+      });
+      if (!res.ok || !res.body) return;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const parts = buf.split('\n\n');
+        buf = parts.pop() || '';
+        for (const chunk of parts) {
+          const dataLine = chunk.split('\n').find((l) => l.startsWith('data: '));
+          if (!dataLine) continue;
+          try {
+            const payload = JSON.parse(dataLine.slice(6));
+            handleIncomingNotification(payload, true);
+          } catch {}
+        }
+      }
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+    }
+    if (!ctrl.signal.aborted && state.token) {
+      setTimeout(connect, 5000);
+    }
+  };
+  connect();
+}
+
+function bindNotificationUI() {
+  if (bindNotificationUI._bound) return;
+  bindNotificationUI._bound = true;
+
+  const wrap = document.getElementById('notif-bell-wrap');
+  const bellBtn = document.getElementById('notif-bell-btn');
+  const dropdown = document.getElementById('notif-dropdown');
+  const readAllBtn = document.getElementById('notif-read-all-btn');
+  const desktopBtn = document.getElementById('notif-enable-desktop-btn');
+  const listEl = document.getElementById('notif-list');
+
+  bellBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = dropdown.classList.toggle('hidden') === false;
+    bellBtn.setAttribute('aria-expanded', String(open));
+    if (open) loadNotifications(true);
+  });
+
+  dropdown?.addEventListener('click', (e) => e.stopPropagation());
+
+  document.addEventListener('click', (e) => {
+    if (!wrap || wrap.contains(e.target)) return;
+    dropdown?.classList.add('hidden');
+    bellBtn?.setAttribute('aria-expanded', 'false');
+  });
+
+  readAllBtn?.addEventListener('click', async () => {
+    try {
+      await api('/api/notifications/read-all', { method: 'POST' });
+      state.notifications.forEach((n) => { n.isRead = true; });
+      state.unreadNotifications = 0;
+      renderNotifications();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  desktopBtn?.addEventListener('click', async () => {
+    if (typeof window.Notification === 'undefined') return;
+    try {
+      const perm = await Notification.requestPermission();
+      updateDesktopAlertButton();
+      if (perm === 'granted') toast('Desktop alerts enabled for submitted surveys.');
+    } catch {}
+  });
+
+  listEl?.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-notif-id]');
+    if (!item) return;
+    openNotificationSurvey(item.dataset.notifId, item.dataset.surveyId);
+  });
+}
+
+async function loadReferenceData() {
+  const [prjRes, usrRes, bhRes, cfgRes, codeRes] = await Promise.all([
+    api('/api/projects'),
+    api('/api/users'),
+    api('/api/boreholes'),
+    api('/api/config'),
+    api('/api/codes/tanzania').catch(() => ({ codes: [] })),
+  ]);
+  state.projects = prjRes.projects;
+  state.users = usrRes.users;
+  state.boreholes = bhRes.boreholes;
+  if (Array.isArray(codeRes?.codes) && codeRes.codes.length) {
+    state.tanzaniaCodes = codeRes.codes;
+  }
+
+  const badge = document.getElementById('onedrive-badge');
+  const dot = document.getElementById('onedrive-dot');
+  const isLive = cfgRes.onedrive.mode === 'graph';
+  badge.textContent = isLive ? 'OneDrive: Graph Live' : 'OneDrive: Local Staging';
+  dot.classList.toggle('local', !isLive);
+
+  populateFilterDropdowns();
+}
+
+function getLocationCatalog() {
+  const entries = [];
+  for (const c of (state.tanzaniaCodes || [])) {
+    entries.push({ region: c.region || '', district: c.district || '', council: c.localCouncil || '' });
+  }
+  for (const b of (state.boreholes || [])) {
+    entries.push({ region: b.province || '', district: b.district || '', council: b.municipality || '' });
+  }
+  return entries;
+}
+
+function populateFilterDropdowns() {
+  const regSel = document.getElementById('srv-province');
+  const prevRegion = regSel ? regSel.value : '';
+  const regions = [...new Set(getLocationCatalog().map((e) => e.region).filter(Boolean))].sort();
+  regSel.innerHTML = '<option value="">All Regions</option>' + regions.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  if (prevRegion && regions.includes(prevRegion)) regSel.value = prevRegion;
+  syncSurveyDistrictDropdown();
+
+  const surveyors = state.users.filter((u) => u.role === 'surveyor');
+  document.getElementById('srv-surveyor').innerHTML = '<option value="">All Creators</option>' + surveyors.map((u) => `<option value="${esc(u.id)}">${esc(u.fullName)}</option>`).join('');
+  const assignedSel = document.getElementById('srv-assigned');
+  if (assignedSel) {
+    assignedSel.innerHTML = '<option value="">All Assignees</option>' + surveyors.map((u) => `<option value="${esc(u.fullName)}">${esc(u.fullName)}</option>`).join('');
+  }
+}
+
+function syncSurveyDistrictDropdown() {
+  const region = document.getElementById('srv-province').value;
+  const distSel = document.getElementById('srv-district');
+  const prevDist = distSel.value;
+  const districts = [...new Set(
+    getLocationCatalog()
+      .filter((e) => (!region || e.region === region) && e.district)
+      .map((e) => e.district)
+  )].sort();
+  distSel.innerHTML = '<option value="">All Districts</option>' + districts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  distSel.disabled = false;
+  if (prevDist && districts.includes(prevDist)) {
+    distSel.value = prevDist;
+  }
+  syncSurveyCouncilDropdown();
+}
+
+function syncSurveyCouncilDropdown() {
+  const region = document.getElementById('srv-province').value;
+  const district = document.getElementById('srv-district').value;
+  const councilSel = document.getElementById('srv-council');
+  if (!councilSel) return;
+  const prevCouncil = councilSel.value;
+  const councils = [...new Set(
+    getLocationCatalog()
+      .filter((e) => (!region || e.region === region) && (!district || e.district === district) && e.council)
+      .map((e) => e.council)
+  )].sort();
+  councilSel.innerHTML = '<option value="">All Local Councils</option>' + councils.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  councilSel.disabled = false;
+  if (prevCouncil && councils.includes(prevCouncil)) {
+    councilSel.value = prevCouncil;
+  }
+}
+
+// ----- Navigation -----
+const SECTION_META = {
+  overview: ['Overview', 'Real-time summary of Recce & Baseline field surveys across Tanzania.', 'Overview'],
+  surveys: ['Survey Management', '', 'Surveys'],
+  boreholes: ['Boreholes & GIS Map', 'Interactive spatial map and master dataset used for 10m GPS validation.', 'Boreholes & Map'],
+  team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
+  'form-builder': ['Form Builder', 'Manage versioned Recce and Baseline schemas with conditional logic.', 'Form Builder'],
+  admin: ['Sync & OneDrive', 'Configure Survey ID rules, resolve conflicts, and monitor sync activity.', 'Sync & OneDrive'],
+  updates: ['App Updates', 'Publish new Android APK releases for automatic verified updates on field devices.', 'App Updates'],
+};
+
+async function switchSection(section) {
+  state.section = section;
+  document.querySelectorAll('.section-panel').forEach((el) => el.classList.add('hidden'));
+  document.getElementById(`section-${section}`).classList.remove('hidden');
+  document.querySelectorAll('#main-nav .nav-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.section === section);
+  });
+  const [title, sub, crumb] = SECTION_META[section];
+  document.getElementById('page-title').textContent = title;
+  const subEl = document.getElementById('page-subtitle');
+  subEl.textContent = sub;
+  subEl.classList.toggle('hidden', !sub);
+  document.getElementById('breadcrumb-current').textContent = crumb;
+
+  const isSurveys = section === 'surveys';
+  const isTeam = section === 'team';
+  document.getElementById('topbar-actions-default')?.classList.toggle('hidden', isSurveys || isTeam);
+  document.getElementById('topbar-actions-surveys')?.classList.toggle('hidden', !isSurveys);
+  document.getElementById('topbar-actions-team')?.classList.toggle('hidden', !isTeam);
+
+  if (section === 'overview') await loadOverview();
+  if (section === 'surveys') await loadSurveys();
+  if (section === 'team') await loadTeamMembers();
+  if (section === 'form-builder') await loadFormBuilder();
+  if (section === 'boreholes') await loadBoreholes();
+  if (section === 'admin') await loadAdmin();
+  if (section === 'updates') await loadAppUpdates();
+}
+
+// ----- Overview -----
+function renderOverviewActivityBlock(data) {
+  const daily = data.dailyActivity || [];
+  const total = data.summary.totalSurveys || 0;
+  const recce = data.summary.totalRecce || 0;
+  const base = data.summary.totalBaseline || 0;
+  const days = Math.max(1, daily.length);
+  const dailyAvg = (total / days).toFixed(1);
+  const peakDay = daily.reduce((best, cur) => (cur.total > (best?.total || 0) ? cur : best), null);
+  const peakLabel = peakDay && peakDay.total > 0 ? `${peakDay.total} (${window.Charts._fmtShortMonthDay(peakDay.date)})` : '0';
+
+  const stripEl = document.getElementById('ov-activity-stats');
+  if (stripEl) {
+    stripEl.innerHTML = `
+      <div class="ov-stat-item"><span>Period Total</span><strong>${total}</strong></div>
+      <div class="ov-stat-item"><span class="dot-recce">Recce</span><strong>${recce}</strong></div>
+      <div class="ov-stat-item"><span class="dot-base">Baseline</span><strong>${base}</strong></div>
+      <div class="ov-stat-item"><span>Daily Avg</span><strong>${dailyAvg}</strong></div>
+      <div class="ov-stat-item"><span>Peak Day</span><strong>${esc(peakLabel)}</strong></div>`;
+  }
+
+  window.Charts.renderActivityChart(
+    document.getElementById('chart-daily-activity'),
+    daily,
+    data.cumulativeActivity || [],
+    state.activityMode || 'daily'
+  );
+}
+
+function renderOverviewRecentTable(recent) {
+  const tbody = document.querySelector('#ov-recent-table tbody');
+  if (!tbody) return;
+  if (!recent || !recent.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:34px 16px;">No field submissions yet. Entries from the mobile app will appear here live.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = recent.map((r) => `
+    <tr class="ov-feed-row" data-ov-survey-id="${esc(r.surveyId)}" title="Click to inspect submission">
+      <td>
+        <div class="srv-bh-id">${esc(r.boreholeId)}</div>
+        <div class="srv-custom-id">${esc(r.surveyId)}</div>
+      </td>
+      <td>${surveyTypePill(r.surveyType)}</td>
+      <td class="small">${esc(r.district || r.province || '—')}</td>
+      <td class="small">${esc(r.surveyorName || '—')}</td>
+      <td class="small tabular">±${Number(r.gpsAccuracy || 0).toFixed(1)}m · ${Number(r.distanceMeters || 0).toFixed(1)}m</td>
+      <td>${approvalStatusPill(r.approvalStatus)}</td>
+    </tr>`).join('');
+
+  tbody.querySelectorAll('[data-ov-survey-id]').forEach((row) => {
+    row.addEventListener('click', () => {
+      const id = row.dataset.ovSurveyId;
+      const full = state.overviewSurveys.find((x) => x.surveyId === id);
+      if (full) openSurveyDetail(full);
+    });
+  });
+}
+
+async function loadOverview() {
+  const qs = new URLSearchParams();
+  if (state.overviewFrom) qs.set('from', state.overviewFrom);
+  if (state.overviewTo) qs.set('to', state.overviewTo);
+
+  const [data, allSurveysRes] = await Promise.all([
+    api(`/api/dashboard/overview?${qs.toString()}`),
+    api('/api/surveys'),
+  ]);
+
+  state.lastOverviewData = data;
+  const s = data.summary;
+  const bh = data.boreholeHealth || { total: state.boreholes.length, active: 0, needsRepair: 0, inactive: 0 };
+  const syncH = data.syncHealth || { synced: 0, pending: s.pendingSync, failed: s.failedSync, openConflicts: s.openConflicts, successRate: 100 };
+  state.overviewSurveys = allSurveysRes.surveys || [];
+
+  const updatedEl = document.getElementById('ov-last-updated');
+  if (updatedEl) {
+    const t = new Date(data.generatedAt || Date.now());
+    const hh = String(t.getHours()).padStart(2, '0');
+    const mm = String(t.getMinutes()).padStart(2, '0');
+    updatedEl.innerHTML = `<span class="ov-live-dot"></span>Live · ${hh}:${mm}`;
+  }
+
+  const daily = data.dailyActivity || [];
+  const totalSeries = daily.map((d) => d.total);
+  const recceSeries = daily.map((d) => d.recce);
+  const baseSeries = daily.map((d) => d.baseline);
+  const todayTotal = (s.todayRecce || 0) + (s.todayBaseline || 0);
+  const recceShare = s.totalSurveys ? ((s.totalRecce / s.totalSurveys) * 100).toFixed(0) : '0';
+  const baseShare = s.totalSurveys ? ((s.totalBaseline / s.totalSurveys) * 100).toFixed(0) : '0';
+
+  const cards = [
+    {
+      label: 'Total Surveys',
+      val: s.totalSurveys,
+      tone: 'success',
+      sub: todayTotal > 0 ? `+${todayTotal} submitted today` : 'No entries today',
+      spark: window.Charts.sparklineSvg(totalSeries, '#10b981', 'tot'),
+      icon: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    },
+    {
+      label: 'Recce Surveys',
+      val: s.totalRecce,
+      tone: 'recce',
+      sub: `${recceShare}% share · ${s.todayRecce} today`,
+      spark: window.Charts.sparklineSvg(recceSeries, '#0f766e', 'rec'),
+      icon: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/>',
+    },
+    {
+      label: 'Baseline Surveys',
+      val: s.totalBaseline,
+      tone: 'baseline',
+      sub: `${baseShare}% share · ${s.todayBaseline} today`,
+      spark: window.Charts.sparklineSvg(baseSeries, '#2563eb', 'bas'),
+      icon: '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/>',
+    },
+    {
+      label: 'Registered Boreholes',
+      val: bh.total,
+      tone: 'teal',
+      sub: bh.total ? `${bh.active} active · ${bh.needsRepair} repair` : 'Ready for registration',
+      spark: '',
+      icon: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>',
+    },
+    {
+      label: 'Active Team',
+      val: s.activeSurveyors,
+      tone: 'slate',
+      sub: s.openConflicts ? `${s.openConflicts} open conflict(s)` : 'Zero open conflicts',
+      subCls: s.openConflicts ? 'warn' : 'ok',
+      spark: '',
+      icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/>',
+    },
+    {
+      label: 'Sync Health',
+      val: `${Math.round(syncH.successRate)}%`,
+      tone: s.failedSync > 0 ? 'danger' : s.pendingSync > 0 ? 'warn' : 'success',
+      sub: `${s.pendingSync} pending · ${s.failedSync} failed`,
+      subCls: s.failedSync > 0 ? 'danger' : s.pendingSync > 0 ? 'warn' : '',
+      spark: '',
+      icon: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+    },
+  ];
+
+  document.getElementById('kpi-grid').innerHTML = cards
+    .map(
+      (c) => `<div class="kpi-card kpi-card-pro">
+        <div class="kpi-pro-head">
+          <span class="kpi-icon-badge tone-${c.tone}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${c.icon}</svg>
+          </span>
+          <span class="kpi-label">${esc(c.label)}</span>
+        </div>
+        <div class="kpi-pro-mid">
+          <div class="kpi-value">${c.val}</div>
+          ${c.spark || ''}
+        </div>
+        <div class="kpi-sub ${c.subCls || ''}">${esc(c.sub)}</div>
+      </div>`
+    )
+    .join('');
+
+  renderOverviewActivityBlock(data);
+  window.Charts.renderDonutAndCoverage(
+    document.getElementById('chart-donut'),
+    s.totalRecce,
+    s.totalBaseline,
+    data.completion
+  );
+  window.Charts.renderBoreholeHealthGauge(document.getElementById('chart-bh-health'), bh);
+  window.Charts.renderSyncHealth(document.getElementById('chart-sync-health'), syncH);
+  window.Charts.renderGpsQuality(document.getElementById('chart-gps-quality'), data.gpsQuality);
+  window.Charts.renderHorizontalBars(document.getElementById('chart-by-province'), data.distribution.byProvince, 'baseline');
+  window.Charts.renderHorizontalBars(document.getElementById('chart-by-district'), data.distribution.byDistrict);
+  window.Charts.renderSurveyorBars(document.getElementById('chart-by-surveyor'), data.distribution.bySurveyor);
+  renderOverviewRecentTable(data.recentSurveys);
+
+  // Overview GIS Map
+  const toggleBtn = document.getElementById('ov-toggle-surveys');
+  if (toggleBtn) toggleBtn.classList.toggle('btn-primary', state.overviewShowSurveys);
+  if (toggleBtn) toggleBtn.classList.toggle('btn-outline', !state.overviewShowSurveys);
+
+  window.GisMap.renderBoreholes('overview-map', state.boreholes, {
+    basemap: getActiveBasemap('overview-map'),
+    fit: true,
+    onSelect: (b) => {
+      state.bhSelectedId = b.boreholeId;
+    },
+  });
+  window.GisMap.renderSurveyPoints('overview-map', state.overviewSurveys, {
+    visible: state.overviewShowSurveys,
+  });
+  window.GisMap.invalidate('overview-map');
+}
+
+function getActiveBasemap(mapId) {
+  const active = document.querySelector(`[data-basemap-group="${mapId}"] .chip.active`);
+  return active?.dataset?.basemap || 'street';
+}
+
+// ----- Survey Management Table (Clean Enterprise Layout) -----
+function fmtShortDate(iso) {
+  if (!iso) return '—';
+  const d = String(iso).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  const [y, m, day] = d.split('-');
+  return `${m}/${day}/${y}`;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return fmtShortDate(iso);
+  return parsed.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function findAssigneeForSurvey(s) {
+  const match = (state.assignments || []).find((a) => {
+    if (a.boreholeId && a.boreholeId.toLowerCase() === (s.boreholeId || '').toLowerCase()) return true;
+    if (a.region.toLowerCase() !== (s.province || '').toLowerCase()) return false;
+    if (a.district && a.district.toLowerCase() !== (s.district || '').toLowerCase()) return false;
+    if (a.localCouncil && a.localCouncil.toLowerCase() !== (s.municipality || '').toLowerCase()) return false;
+    return true;
+  });
+  return match?.surveyorName || '';
+}
+
+function surveyStatusPill(status) {
+  if (status === 'synced') return '<span class="pill pill-status-completed">Synced</span>';
+  if (status === 'syncing') return '<span class="pill pill-status-submitted">Syncing</span>';
+  if (status === 'failed') return '<span class="pill pill-status-failed">Flagged</span>';
+  return '<span class="pill pill-status-pending">Pending</span>';
+}
+
+function approvalStatusPill(status) {
+  const s = String(status || 'pending').toLowerCase();
+  if (s === 'approved') return '<span class="pill pill-approval-approved">Approved</span>';
+  if (s === 'rejected') return '<span class="pill pill-approval-rejected">Rejected</span>';
+  return '<span class="pill pill-approval-pending">Pending Review</span>';
+}
+
+function surveyTypePill(type) {
+  if (type === 'BASELINE') return '<span class="pill pill-type-baseline">BASELINE</span>';
+  return '<span class="pill pill-type-recce">RECCE</span>';
+}
+
+function buildSurveyQuery() {
+  const qs = new URLSearchParams();
+  const typeEl = document.getElementById('srv-type');
+  const typeVal = typeEl ? typeEl.value : '';
+  if (typeVal) qs.set('type', typeVal);
+
+  const search = document.getElementById('srv-search').value.trim();
+  if (search) qs.set('search', search);
+  const pairs = [
+    ['approvalStatus', 'srv-approval'],
+    ['syncStatus', 'srv-status'],
+    ['province', 'srv-province'],
+    ['district', 'srv-district'],
+    ['municipality', 'srv-council'],
+    ['surveyorId', 'srv-surveyor'],
+    ['from', 'srv-from'],
+    ['to', 'srv-to'],
+  ];
+  for (const [k, id] of pairs) {
+    const el = document.getElementById(id);
+    if (el && !el.disabled && el.value) qs.set(k, el.value);
+  }
+  return qs;
+}
+
+async function loadSurveys() {
+  if (!state.assignments?.length) {
+    try {
+      const aRes = await api('/api/assignments');
+      state.assignments = aRes.assignments || [];
+    } catch {}
+  }
+
+  const qs = buildSurveyQuery();
+  const data = await api(`/api/surveys?${qs.toString()}`);
+  const assigneeFilter = document.getElementById('srv-assigned')?.value || '';
+
+  let rows = data.surveys.map((s) => ({ ...s, assignedTo: findAssigneeForSurvey(s) }));
+  if (assigneeFilter) {
+    rows = rows.filter((s) => s.assignedTo === assigneeFilter);
+  }
+
+  state.surveys = rows;
+  document.getElementById('surveys-count').textContent = `${rows.length} survey${rows.length === 1 ? '' : 's'}`;
+
+  const tbody = document.querySelector('#surveys-table tbody');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:36px;">No surveys match the current filters.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((s, i) => {
+      const scoreVal = s.answers?.score ?? s.answers?.total_score ?? '';
+      const apStatus = String(s.approvalStatus || 'pending').toLowerCase();
+      const syncHint = s.syncStatus && s.syncStatus !== 'synced'
+        ? `<div class="status-sub-hint">Sync: ${esc(s.syncStatus)}</div>`
+        : '';
+      return `<tr>
+        <td>
+          <div class="srv-bh-id">${esc(s.boreholeId)}</div>
+          <div class="srv-custom-id">Custom ID: ${esc(s.surveyId)}</div>
+        </td>
+        <td>${surveyTypePill(s.surveyType)}</td>
+        <td>${s.assignedTo ? esc(s.assignedTo) : '<span class="muted">—</span>'}</td>
+        <td>${esc(s.surveyorName || '—')}</td>
+        <td>
+          <div class="date-stack">
+            <div><span class="d-label">S - </span><span class="d-val">${fmtShortDate(s.submittedAt)}</span></div>
+            <div class="d-lu">LU - ${fmtShortDate(s.updatedAt || s.syncedAt)}</div>
+          </div>
+        </td>
+        <td style="text-align:center;font-weight:600;">${scoreVal !== '' ? esc(scoreVal) : '<span class="muted">—</span>'}</td>
+        <td>${approvalStatusPill(apStatus)}${syncHint}</td>
+        <td style="text-align:right;">
+          <div class="action-icons">
+            <button type="button" class="action-icon-btn" data-view-idx="${i}" title="View survey details">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+            <button type="button" class="action-icon-btn is-edit" data-edit-idx="${i}" title="Edit submitted form">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />
+              </svg>
+            </button>
+            <button type="button" class="action-icon-btn is-approve" data-srv-approve="${esc(s.surveyId)}" title="Approve survey"${apStatus === 'approved' ? ' style="opacity:0.45;"' : ''}>
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" />
+              </svg>
+            </button>
+            <button type="button" class="action-icon-btn is-reject" data-reject-idx="${i}" title="Reject survey"${apStatus === 'rejected' ? ' style="opacity:0.45;"' : ''}>
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" /><path d="m15 9-6 6M9 9l6 6" />
+              </svg>
+            </button>
+            <button type="button" class="action-icon-btn is-delete" data-srv-del="${esc(s.surveyId)}" title="Delete survey">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+            </button>
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join('');
+
+  tbody.querySelectorAll('[data-view-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => openSurveyDetail(state.surveys[Number(btn.dataset.viewIdx)]));
+  });
+
+  tbody.querySelectorAll('[data-edit-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => openEditSurveyModal(state.surveys[Number(btn.dataset.editIdx)]));
+  });
+
+  tbody.querySelectorAll('[data-srv-approve]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.srvApprove;
+      await updateSurveyApproval(id, 'approved', '');
+    });
+  });
+
+  tbody.querySelectorAll('[data-reject-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => openRejectSurveyModal(state.surveys[Number(btn.dataset.rejectIdx)]));
+  });
+
+  tbody.querySelectorAll('[data-srv-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.srvDel;
+      if (!confirm(`Delete survey ${id} permanently?`)) return;
+      try {
+        await api(`/api/surveys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        toast(`Survey ${id} deleted.`);
+        await loadSurveys();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  });
+}
+
+async function updateSurveyApproval(surveyId, approvalStatus, reviewNotes = '', reopenDetail = false) {
+  try {
+    const res = await api(`/api/surveys/${encodeURIComponent(surveyId)}/approval`, {
+      method: 'PATCH',
+      body: JSON.stringify({ approvalStatus, reviewNotes }),
+    });
+    const label = approvalStatus === 'approved'
+      ? 'Approved'
+      : approvalStatus === 'rejected'
+        ? 'Rejected'
+        : 'reset to Pending Review';
+    toast(`Survey ${surveyId} ${label}.`);
+    await refreshCurrentSurveyViews();
+    if (reopenDetail && res.survey) {
+      openSurveyDetail(res.survey);
+    }
+    return res.survey || null;
+  } catch (err) {
+    toast(err.message, true);
+    return null;
+  }
+}
+
+async function refreshCurrentSurveyViews() {
+  if (state.section === 'surveys') {
+    await loadSurveys();
+  } else if (state.section === 'overview') {
+    await loadOverview();
+  }
+}
+
+function getSurveyFieldSchema(s) {
+  if (Array.isArray(s.formSnapshot) && s.formSnapshot.length) return s.formSnapshot;
+  return null;
+}
+
+function formatSurveyFieldLabel(key, schemaMap) {
+  const f = schemaMap.get(key);
+  if (f?.label) return f.label;
+  return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function openRejectSurveyModal(s, fromDetail = false) {
+  if (!s) return;
+  document.getElementById('quick-modal-title').textContent = `Reject Survey — ${s.surveyId}`;
+  document.getElementById('quick-modal-body').innerHTML = `
+    <form id="reject-survey-form">
+      <p class="small muted" style="margin-top:0;">
+        Submitted by <strong>${esc(s.surveyorName || '—')}</strong> for borehole <strong>${esc(s.boreholeId)}</strong>.
+      </p>
+      <label class="field">
+        <span>Reason / Review Notes</span>
+        <textarea id="reject-review-notes" rows="4" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:0.85rem;user-select:text;" placeholder="Describe what needs correction or why this submission is rejected...">${esc(s.reviewNotes || '')}</textarea>
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="quick-modal">Cancel</button>
+        <button type="submit" class="btn btn-danger-outline btn-sm">Confirm Rejection</button>
+      </div>
+    </form>
+  `;
+  const modal = document.getElementById('quick-modal');
+  modal.classList.remove('hidden');
+  modal.querySelector('[data-close-modal="quick-modal"]')?.addEventListener('click', () => modal.classList.add('hidden'));
+  document.getElementById('reject-survey-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const notes = document.getElementById('reject-review-notes').value.trim();
+    modal.classList.add('hidden');
+    await updateSurveyApproval(s.surveyId, 'rejected', notes, fromDetail);
+  });
+}
+
+function openSurveyDetail(s) {
+  if (!s) return;
+  document.getElementById('modal-title').textContent = `${s.surveyType} Survey — ${s.surveyId}`;
+  const apStatus = String(s.approvalStatus || 'pending').toLowerCase();
+  const schema = getSurveyFieldSchema(s) || [];
+  const schemaMap = new Map(schema.filter((f) => f && f.id).map((f) => [f.id, f]));
+
+  const answersHtml = Object.entries(s.answers || {})
+    .map(([k, v]) => `<dt>${esc(formatSurveyFieldLabel(k, schemaMap))}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : v)}</dd>`)
+    .join('');
+
+  const photosHtml = (s.photos || []).length
+    ? `<div class="photo-grid">${s.photos
+        .map(
+          (p) => `<div class="photo-card">
+            <img src="${esc(apiUrl(p.url))}?token=${encodeURIComponent(state.token)}" alt="${esc(p.fileName)}" />
+            <div><strong>${esc(p.fileName)}</strong><br/><span class="muted">SHA: ${esc((p.sha256 || '').slice(0, 12))}…</span><br/><span class="muted">${esc(p.onedrivePath || '')}</span></div>
+          </div>`
+        )
+        .join('')}</div>`
+    : '<p class="muted small">No photographs attached to this survey.</p>';
+
+  const reviewMeta = s.reviewedBy
+    ? `<span class="muted">${apStatus === 'approved' ? 'Approved' : 'Reviewed'} by <strong>${esc(s.reviewedBy)}</strong>${s.reviewedAt ? ` on ${fmtDate(s.reviewedAt)}` : ''}</span>`
+    : '<span class="muted">Awaiting admin review and approval.</span>';
+
+  document.getElementById('modal-body').innerHTML = `
+    <div class="approval-banner is-${esc(apStatus)}">
+      <div class="approval-banner-meta">
+        <div>${approvalStatusPill(apStatus)}</div>
+        ${reviewMeta}
+        ${s.reviewNotes ? `<div class="small" style="margin-top:2px;"><strong>Notes:</strong> ${esc(s.reviewNotes)}</div>` : ''}
+      </div>
+      <div class="approval-banner-actions">
+        <button type="button" class="btn btn-outline btn-sm" id="detail-edit-btn">Edit Form</button>
+        ${apStatus !== 'approved' ? '<button type="button" class="btn btn-success btn-sm" id="detail-approve-btn">Approve</button>' : ''}
+        ${apStatus !== 'rejected' ? '<button type="button" class="btn btn-danger-outline btn-sm" id="detail-reject-btn">Reject</button>' : ''}
+        ${apStatus !== 'pending' ? '<button type="button" class="btn btn-warning-outline btn-sm" id="detail-reset-btn">Reset to Pending</button>' : ''}
+      </div>
+    </div>
+
+    <div id="detail-mini-map" class="gis-map-mini"></div>
+    <div class="muted small mt-2" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+      <span>GPS: <code>${Number(s.latitude || 0).toFixed(6)}, ${Number(s.longitude || 0).toFixed(6)}</code> (±${Number(s.gpsAccuracy || 0).toFixed(1)}m)</span>
+      <span>Distance from borehole: <strong>${Number(s.distanceMeters || 0).toFixed(1)} m</strong></span>
+    </div>
+
+    <div class="modal-section-title">Submission Metadata</div>
+    <dl class="detail-kv">
+      <dt>Survey ID</dt><dd><strong>${esc(s.surveyId)}</strong></dd>
+      <dt>Idempotency Key</dt><dd><code>${esc(s.idempotencyKey)}</code></dd>
+      <dt>Form Version</dt><dd>v${s.formVersion}</dd>
+      <dt>Borehole</dt><dd>${esc(s.boreholeId)} — ${esc(s.boreholeName)}</dd>
+      <dt>Location</dt><dd>${esc(s.province)} / ${esc(s.district)} / ${esc(s.municipality)}</dd>
+      <dt>Created By / Device</dt><dd>${esc(s.surveyorName)} (${esc(s.deviceId)})</dd>
+      <dt>Sync Status</dt><dd>${syncBadge(s.syncStatus)} ${s.syncError ? `<span class="small" style="color:var(--danger);">${esc(s.syncError)}</span>` : ''}</dd>
+      ${s.editedBy ? `<dt>Last Edited By</dt><dd>${esc(s.editedBy)}${s.updatedAt ? ` · ${fmtDate(s.updatedAt)}` : ''}</dd>` : ''}
+      <dt>OneDrive Path</dt><dd><code>${esc(s.onedrivePath || '—')}</code></dd>
+    </dl>
+
+    <div class="modal-section-title">Form Responses</div>
+    <dl class="detail-kv">${answersHtml || '<dt>—</dt><dd>No answers recorded</dd>'}</dl>
+
+    <div class="modal-section-title">Photographs (${(s.photos || []).length})</div>
+    ${photosHtml}
+  `;
+
+  document.getElementById('detail-modal').classList.remove('hidden');
+
+  document.getElementById('detail-edit-btn')?.addEventListener('click', () => {
+    document.getElementById('detail-modal').classList.add('hidden');
+    openEditSurveyModal(s, true);
+  });
+  document.getElementById('detail-approve-btn')?.addEventListener('click', async () => {
+    await updateSurveyApproval(s.surveyId, 'approved', '', true);
+  });
+  document.getElementById('detail-reject-btn')?.addEventListener('click', () => {
+    openRejectSurveyModal(s, true);
+  });
+  document.getElementById('detail-reset-btn')?.addEventListener('click', async () => {
+    await updateSurveyApproval(s.surveyId, 'pending', '', true);
+  });
+
+  const refBh = state.boreholes.find((b) => b.boreholeId === s.boreholeId);
+  setTimeout(() => {
+    window.GisMap.renderSurveyDetailMap('detail-mini-map', s, refBh);
+  }, 50);
+}
+
+async function openEditSurveyModal(s, reopenDetail = false) {
+  if (!s) return;
+  let schema = getSurveyFieldSchema(s);
+  if (!schema) {
+    try {
+      const formRes = await api(`/api/forms?type=${encodeURIComponent(s.surveyType)}`);
+      const active = (formRes.forms || []).find((f) => f.isActive) || formRes.forms?.[0];
+      if (active?.fields?.length) schema = active.fields;
+    } catch {}
+  }
+
+  const answers = { ...(s.answers || {}) };
+  const usedKeys = new Set();
+
+  const renderFieldInput = (field) => {
+    const id = field.id;
+    usedKeys.add(id);
+    const isLockedName = id === 'q1_surveyor_name' || field.prefill === 'surveyorName';
+    const rawVal = isLockedName ? (s.surveyorName || answers[id] || '') : (answers[id] ?? '');
+    const strVal = Array.isArray(rawVal) ? rawVal.join(', ') : String(rawVal ?? '');
+    const label = esc(field.label || id);
+
+    if (isLockedName || field.type === 'readonly') {
+      return `
+        <label class="field">
+          <span>${label}${isLockedName ? ' (Locked to creator)' : ''}</span>
+          <input type="text" data-edit-ans="${esc(id)}" data-edit-type="readonly" value="${esc(strVal)}" readonly disabled />
+        </label>`;
+    }
+
+    if (field.type === 'textarea') {
+      return `
+        <label class="field edit-field-full">
+          <span>${label}</span>
+          <textarea data-edit-ans="${esc(id)}" data-edit-type="text">${esc(strVal)}</textarea>
+        </label>`;
+    }
+
+    if (field.type === 'number') {
+      return `
+        <label class="field">
+          <span>${label}</span>
+          <input type="number" step="any" data-edit-ans="${esc(id)}" data-edit-type="number" value="${esc(strVal)}" />
+        </label>`;
+    }
+
+    if (field.type === 'date') {
+      const dateVal = strVal ? strVal.slice(0, 10) : '';
+      return `
+        <label class="field">
+          <span>${label}</span>
+          <input type="date" data-edit-ans="${esc(id)}" data-edit-type="text" value="${esc(dateVal)}" />
+        </label>`;
+    }
+
+    if (field.type === 'dropdown') {
+      const opts = Array.isArray(field.options) ? [...field.options] : [];
+      if (strVal && !opts.includes(strVal)) opts.unshift(strVal);
+      return `
+        <label class="field">
+          <span>${label}</span>
+          <select data-edit-ans="${esc(id)}" data-edit-type="text">
+            <option value="">— Select —</option>
+            ${opts.map((o) => `<option value="${esc(o)}" ${o === strVal ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+          </select>
+        </label>`;
+    }
+
+    if (field.type === 'multiselect') {
+      const selected = new Set(Array.isArray(rawVal) ? rawVal.map(String) : (strVal ? strVal.split(',').map((x) => x.trim()).filter(Boolean) : []));
+      const opts = Array.isArray(field.options) ? [...field.options] : [];
+      for (const sel of selected) {
+        if (!opts.includes(sel)) opts.push(sel);
+      }
+      return `
+        <div class="field edit-field-full" data-edit-multi="${esc(id)}">
+          <span>${label}</span>
+          <div class="edit-checkbox-grid">
+            ${opts.map((o) => `
+              <label class="checkbox-pill">
+                <input type="checkbox" value="${esc(o)}" ${selected.has(o) ? 'checked' : ''} />
+                <span>${esc(o)}</span>
+              </label>`).join('')}
+          </div>
+        </div>`;
+    }
+
+    if (field.type === 'consent') {
+      const checked = rawVal === true || String(rawVal).toLowerCase() === 'true' || String(rawVal).toLowerCase() === 'yes';
+      return `
+        <div class="field edit-field-full">
+          <label class="checkbox-pill">
+            <input type="checkbox" data-edit-ans="${esc(id)}" data-edit-type="boolean" ${checked ? 'checked' : ''} />
+            <span>${label}</span>
+          </label>
+        </div>`;
+    }
+
+    return `
+      <label class="field">
+        <span>${label}</span>
+        <input type="text" data-edit-ans="${esc(id)}" data-edit-type="text" value="${esc(strVal)}" />
+      </label>`;
+  };
+
+  let sectionsHtml = '';
+  if (Array.isArray(schema) && schema.length) {
+    let curTitle = 'Form Responses';
+    let curFields = [];
+    const flushSection = () => {
+      if (!curFields.length) return;
+      sectionsHtml += `
+        <div class="edit-survey-section">
+          <div class="edit-survey-section-title">${esc(curTitle)}</div>
+          <div class="edit-field-grid">${curFields.join('')}</div>
+        </div>`;
+      curFields = [];
+    };
+    for (const f of schema) {
+      if (!f || !f.id) continue;
+      if (f.type === 'section') {
+        flushSection();
+        curTitle = f.label || 'Section';
+      } else if (f.type === 'photo') {
+        usedKeys.add(f.id);
+      } else {
+        curFields.push(renderFieldInput(f));
+      }
+    }
+    flushSection();
+  }
+
+  const extraEntries = Object.entries(answers).filter(([k]) => !usedKeys.has(k));
+  if (extraEntries.length) {
+    const extraFieldsHtml = extraEntries.map(([k, v]) => {
+      const isLocked = k === 'q1_surveyor_name';
+      const val = isLocked ? (s.surveyorName || v || '') : (Array.isArray(v) ? v.join(', ') : String(v ?? ''));
+      return `
+        <label class="field">
+          <span>${esc(k.replace(/_/g, ' '))}${isLocked ? ' (Locked to creator)' : ''}</span>
+          <input type="text" data-edit-ans="${esc(k)}" data-edit-type="${isLocked ? 'readonly' : 'text'}" value="${esc(val)}" ${isLocked ? 'readonly disabled' : ''} />
+        </label>`;
+    }).join('');
+    sectionsHtml += `
+      <div class="edit-survey-section">
+        <div class="edit-survey-section-title">${sectionsHtml ? 'Additional Recorded Fields' : 'Form Responses'}</div>
+        <div class="edit-field-grid">${extraFieldsHtml}</div>
+      </div>`;
+  }
+
+  document.getElementById('edit-survey-title').textContent = `Edit ${s.surveyType} Survey — ${s.surveyId}`;
+  document.getElementById('edit-survey-body').innerHTML = `
+    <form id="edit-survey-form">
+      <div class="edit-survey-section">
+        <div class="edit-survey-section-title">Site &amp; Location Metadata</div>
+        <div class="edit-field-grid">
+          <label class="field"><span>Survey ID</span><input type="text" value="${esc(s.surveyId)}" readonly disabled /></label>
+          <label class="field"><span>Created By (Locked)</span><input type="text" value="${esc(s.surveyorName || '')}" readonly disabled /></label>
+          <label class="field"><span>Borehole ID</span><input type="text" value="${esc(s.boreholeId)}" readonly disabled /></label>
+          <label class="field"><span>Borehole Name</span><input id="edit-srv-bh-name" type="text" value="${esc(s.boreholeName || '')}" /></label>
+          <label class="field"><span>Region</span><input id="edit-srv-province" type="text" value="${esc(s.province || '')}" /></label>
+          <label class="field"><span>District</span><input id="edit-srv-district" type="text" value="${esc(s.district || '')}" /></label>
+          <label class="field"><span>Local Council</span><input id="edit-srv-municipality" type="text" value="${esc(s.municipality || '')}" /></label>
+          <label class="field"><span>GPS Accuracy (m)</span><input id="edit-srv-acc" type="number" step="any" value="${esc(s.gpsAccuracy ?? '')}" /></label>
+          <label class="field"><span>Latitude</span><input id="edit-srv-lat" type="number" step="any" value="${esc(s.latitude ?? '')}" /></label>
+          <label class="field"><span>Longitude</span><input id="edit-srv-lon" type="number" step="any" value="${esc(s.longitude ?? '')}" /></label>
+        </div>
+      </div>
+
+      ${sectionsHtml}
+
+      <p class="muted small" style="margin:0 0 8px;">Attached photos (${(s.photos || []).length}) are preserved unchanged when saving edits.</p>
+
+      <div class="modal-actions-bar">
+        <button type="button" class="btn btn-ghost btn-sm" id="edit-srv-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="edit-srv-save">Save Changes</button>
+      </div>
+    </form>
+  `;
+
+  const modal = document.getElementById('edit-survey-modal');
+  modal.classList.remove('hidden');
+
+  document.getElementById('edit-srv-cancel')?.addEventListener('click', () => {
+    modal.classList.add('hidden');
+    if (reopenDetail) openSurveyDetail(s);
+  });
+
+  document.getElementById('edit-survey-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById('edit-srv-save');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+
+    const updatedAnswers = { ...answers };
+    modal.querySelectorAll('[data-edit-ans]').forEach((el) => {
+      const key = el.dataset.editAns;
+      const type = el.dataset.editType;
+      if (type === 'readonly') return;
+      if (type === 'boolean') {
+        updatedAnswers[key] = el.checked;
+      } else if (type === 'number') {
+        updatedAnswers[key] = el.value === '' ? '' : Number(el.value);
+      } else {
+        updatedAnswers[key] = el.value;
+      }
+    });
+    modal.querySelectorAll('[data-edit-multi]').forEach((wrap) => {
+      const key = wrap.dataset.editMulti;
+      updatedAnswers[key] = [...wrap.querySelectorAll('input[type="checkbox"]:checked')].map((c) => c.value);
+    });
+
+    const payload = {
+      boreholeName: document.getElementById('edit-srv-bh-name').value.trim(),
+      province: document.getElementById('edit-srv-province').value.trim(),
+      district: document.getElementById('edit-srv-district').value.trim(),
+      municipality: document.getElementById('edit-srv-municipality').value.trim(),
+      answers: updatedAnswers,
+    };
+    const latVal = document.getElementById('edit-srv-lat').value;
+    const lonVal = document.getElementById('edit-srv-lon').value;
+    const accVal = document.getElementById('edit-srv-acc').value;
+    if (latVal !== '') payload.latitude = Number(latVal);
+    if (lonVal !== '') payload.longitude = Number(lonVal);
+    if (accVal !== '') payload.gpsAccuracy = Number(accVal);
+
+    try {
+      const res = await api(`/api/surveys/${encodeURIComponent(s.surveyId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      modal.classList.add('hidden');
+      toast(`Survey ${s.surveyId} updated.`);
+      await refreshCurrentSurveyViews();
+      if (reopenDetail && res.survey) {
+        openSurveyDetail(res.survey);
+      }
+    } catch (err) {
+      toast(err.message, true);
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Changes';
+    }
+  });
+}
+
+async function downloadExport(format) {
+  const qs = buildSurveyQuery();
+  qs.set('format', format);
+  qs.set('token', state.token);
+  const url = apiUrl(`/api/surveys/export?${qs.toString()}`);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  const chosenType = document.getElementById('srv-type')?.value || 'ALL';
+  toast(`Exporting ${chosenType} surveys as ${format.toUpperCase()}...`);
+}
+
+// ----- Dynamic Form Builder -----
+async function loadFormBuilder() {
+  const res = await api(`/api/forms?history=true&type=${state.builderType}`);
+  state.formsHistory = res.forms;
+  const active = res.forms.find((f) => f.isActive) || res.forms[0];
+  state.builderTitle = active?.title || `${state.builderType} Survey Form`;
+  state.builderFields = JSON.parse(JSON.stringify(active?.fields || []));
+  document.getElementById('builder-version-badge').textContent = `Active: v${active?.version || 1}`;
+  renderBuilderFields();
+  document.getElementById('builder-history').innerHTML = res.forms
+    .map(
+      (f) => `<div class="list-item">
+        <div><strong>v${f.version}</strong> — ${esc(f.title)} <span class="muted">(${f.fields.length} fields)</span> ${f.isActive ? '<span class="pill pill-success">Active</span>' : ''}</div>
+        <div class="muted">${esc(f.publishedBy || 'System')} · ${esc(f.createdAt.slice(0, 16).replace('T', ' '))}</div>
+      </div>`
+    )
+    .join('');
+}
+
+function renderBuilderFields() {
+  const types = ['section', 'readonly', 'text', 'textarea', 'number', 'date', 'dropdown', 'multiselect', 'photo', 'consent'];
+  const container = document.getElementById('builder-fields-list');
+  container.innerHTML = state.builderFields
+    .map((f, idx) => {
+      const showOpts = f.type === 'dropdown' || f.type === 'multiselect';
+      const showPhoto = f.type === 'photo';
+      return `<div class="builder-item" data-idx="${idx}">
+        <div>
+          <div class="builder-grid">
+            <input type="text" data-k="label" value="${esc(f.label)}" placeholder="Question label" />
+            <input type="text" data-k="id" value="${esc(f.id)}" placeholder="field_id" />
+            <select data-k="type">${types.map((t) => `<option value="${t}" ${f.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.81rem;color:var(--text-secondary);">
+              <input type="checkbox" data-k="required" ${f.required ? 'checked' : ''} /> Mandatory
+            </label>
+          </div>
+          <div class="builder-sub">
+            ${showOpts ? `<input type="text" data-k="options" value="${esc((f.options || []).join(', '))}" placeholder="Options (comma-separated)" />` : showPhoto ? `<input type="number" data-k="minPhotos" value="${f.minPhotos ?? 1}" min="0" max="10" placeholder="Min photos" />` : `<span class="muted small" style="align-self:center;">Standard ${esc(f.type)} field</span>`}
+            <input type="text" data-k="showIfField" value="${esc(f.showIf?.fieldId || '')}" placeholder="Show if field_id (optional)" />
+            <input type="text" data-k="showIfValue" value="${esc(f.showIf?.value || '')}" placeholder="Equals value" />
+          </div>
+        </div>
+        <div class="builder-actions">
+          <button class="btn btn-outline btn-xs" data-act="up" ${idx === 0 ? 'disabled' : ''}>Up</button>
+          <button class="btn btn-outline btn-xs" data-act="down" ${idx === state.builderFields.length - 1 ? 'disabled' : ''}>Down</button>
+          <button class="btn btn-danger-outline btn-xs" data-act="del">Remove</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  container.querySelectorAll('.builder-item').forEach((row) => {
+    const idx = Number(row.dataset.idx);
+    row.querySelectorAll('input, select').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const k = inp.dataset.k;
+        const f = state.builderFields[idx];
+        if (k === 'required') f.required = inp.checked;
+        else if (k === 'options') f.options = inp.value.split(',').map((s) => s.trim()).filter(Boolean);
+        else if (k === 'minPhotos') f.minPhotos = Number(inp.value) || 0;
+        else if (k === 'showIfField' || k === 'showIfValue') {
+          const fid = row.querySelector('[data-k="showIfField"]').value.trim();
+          const fval = row.querySelector('[data-k="showIfValue"]').value.trim();
+          if (fid) f.showIf = { fieldId: fid, operator: 'eq', value: fval };
+          else delete f.showIf;
+        } else {
+          f[k] = inp.value;
+          if (k === 'type') renderBuilderFields();
+        }
+      });
+    });
+    row.querySelectorAll('[data-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.act;
+        if (act === 'del') state.builderFields.splice(idx, 1);
+        if (act === 'up' && idx > 0) [state.builderFields[idx - 1], state.builderFields[idx]] = [state.builderFields[idx], state.builderFields[idx - 1]];
+        if (act === 'down' && idx < state.builderFields.length - 1) [state.builderFields[idx + 1], state.builderFields[idx]] = [state.builderFields[idx], state.builderFields[idx + 1]];
+        renderBuilderFields();
+      });
+    });
+  });
+}
+
+// ----- Boreholes & GIS Map -----
+function updateBoreholeCounts() {
+  const all = state.boreholes;
+  document.getElementById('bh-count-all').textContent = all.length;
+  document.getElementById('bh-count-active').textContent = all.filter((b) => b.status === 'Active').length;
+  document.getElementById('bh-count-repair').textContent = all.filter((b) => b.status === 'Needs Repair').length;
+  document.getElementById('bh-count-inactive').textContent = all.filter((b) => b.status === 'Inactive').length;
+}
+
+async function loadBoreholes() {
+  updateBoreholeCounts();
+  const q = document.getElementById('bh-search').value.trim().toLowerCase();
+  const statusFilter = state.bhStatusFilter;
+
+  const filtered = state.boreholes.filter((b) => {
+    if (statusFilter && b.status !== statusFilter) return false;
+    if (!q) return true;
+    return (
+      b.boreholeId.toLowerCase().includes(q) ||
+      b.name.toLowerCase().includes(q) ||
+      b.district.toLowerCase().includes(q) ||
+      b.province.toLowerCase().includes(q) ||
+      b.municipality.toLowerCase().includes(q)
+    );
+  });
+
+  window.GisMap.renderBoreholes('borehole-map', filtered, {
+    basemap: getActiveBasemap('borehole-map'),
+    coordsElId: 'bh-map-coords',
+    fit: true,
+    onSelect: (b) => {
+      state.bhSelectedId = b.boreholeId;
+      highlightBoreholeRow(b.boreholeId);
+    },
+  });
+
+  const tbody = document.querySelector('#boreholes-table tbody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:28px;">No boreholes match the current filter.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map(
+      (b) => `<tr class="is-clickable${state.bhSelectedId === b.boreholeId ? ' is-selected' : ''}" data-bh-id="${esc(b.boreholeId)}">
+        <td><strong>${esc(b.boreholeId)}</strong></td>
+        <td>${esc(b.name)}</td>
+        <td>${esc(b.province)} <span class="muted">(${esc(b.provinceCode)})</span></td>
+        <td>${esc(b.district)} <span class="muted">(${esc(b.districtCode)})</span></td>
+        <td>${esc(b.municipality)} <span class="muted">(${esc(b.municipalityCode)})</span></td>
+        <td><code>${Number(b.latitude).toFixed(5)}</code></td>
+        <td><code>${Number(b.longitude).toFixed(5)}</code></td>
+        <td>${b.depthMeters ?? '—'}</td>
+        <td><span class="pill ${bhStatusClass(b.status)}">${esc(b.status)}</span></td>
+      </tr>`
+    )
+    .join('');
+
+  tbody.querySelectorAll('tr[data-bh-id]').forEach((row) => {
+    row.addEventListener('click', () => {
+      const id = row.dataset.bhId;
+      const b = state.boreholes.find((x) => x.boreholeId === id);
+      if (!b) return;
+      state.bhSelectedId = id;
+      highlightBoreholeRow(id);
+      window.GisMap.selectBorehole('borehole-map', id, { fly: true, openPopup: true });
+      document.getElementById('borehole-map-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  });
+}
+
+function highlightBoreholeRow(id) {
+  document.querySelectorAll('#boreholes-table tbody tr[data-bh-id]').forEach((r) => {
+    r.classList.toggle('is-selected', r.dataset.bhId === id);
+  });
+}
+
+// ----- Admin, Conflicts & OneDrive -----
+async function loadAdmin() {
+  const [cfg, cnf, logs] = await Promise.all([
+    api('/api/config'),
+    api('/api/conflicts'),
+    api('/api/sync/logs'),
+  ]);
+  document.getElementById('cfg-template').value = cfg.surveyIdTemplate;
+  document.getElementById('cfg-distance').value = cfg.maxDistanceMeters;
+  document.getElementById('cfg-accuracy').value = cfg.maxAccuracyMeters;
+
+  const od = cfg.onedrive;
+  document.getElementById('onedrive-details').innerHTML = `
+    <p style="margin-top:0;"><strong>Mode:</strong> <span class="pill ${od.mode === 'graph' ? 'pill-success' : 'pill-info'}">${esc(od.mode)}</span> &nbsp; <strong>Graph API:</strong> ${od.graphConfigured ? 'Configured' : 'Local staging active'}</p>
+    <p><strong>Auth Flow:</strong> ${esc(od.authFlow)}</p>
+    <p style="margin-bottom:4px;"><strong>Folder Structure:</strong></p>
+    <ul style="margin:4px 0 10px;padding-left:18px;">${od.folders.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
+    <p class="muted" style="margin-bottom:0;">${esc(od.notes)}</p>`;
+
+  const cBody = document.querySelector('#conflicts-table tbody');
+  cBody.innerHTML = cnf.conflicts.length
+    ? cnf.conflicts
+        .map(
+          (c) => `<tr>
+            <td>${esc(c.conflictType)}</td>
+            <td><strong>${esc(c.boreholeId || '—')}</strong></td>
+            <td>${esc(c.surveyType || '—')}</td>
+            <td><code>${esc(c.incomingSurveyId || '—')}</code></td>
+            <td><code>${esc(c.existingSurveyId || '—')}</code></td>
+            <td>${esc(c.deviceId || '—')} · ${esc(c.surveyorName || '—')}</td>
+            <td class="small">${esc(c.reason)}</td>
+            <td><span class="pill ${c.resolution === 'open' ? 'pill-warning' : 'pill-success'}">${esc(c.resolution)}</span></td>
+            <td>${c.resolution === 'open' ? `<button class="btn btn-outline btn-xs" data-resolve="${esc(c.id)}">Keep Existing</button>` : 'Resolved'}</td>
+          </tr>`
+        )
+        .join('')
+    : '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">No sync conflicts recorded.</td></tr>';
+
+  cBody.querySelectorAll('[data-resolve]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await api(`/api/conflicts/${encodeURIComponent(btn.dataset.resolve)}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ resolution: 'kept_existing' }),
+      });
+      toast('Conflict resolved (existing record preserved).');
+      await loadAdmin();
+    });
+  });
+
+  document.querySelector('#logs-table tbody').innerHTML = logs.logs.length
+    ? logs.logs
+        .map(
+          (l) => `<tr>
+            <td class="small" style="white-space:nowrap;">${esc(l.created_at.slice(0, 19).replace('T', ' '))}</td>
+            <td><code>${esc(l.event_type)}</code></td>
+            <td>${esc(l.survey_id || '—')}</td>
+            <td>${esc(l.device_id || '—')}</td>
+            <td>${syncBadge(l.status === 'conflict' ? 'failed' : l.status)}</td>
+            <td class="small">${esc(l.message || '')}</td>
+          </tr>`
+        )
+        .join('')
+    : '<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">No sync events logged yet.</td></tr>';
+}
+
+// ----- Team Members Module -----
+function moduleChipClass(name) {
+  const n = String(name || '').toLowerCase();
+  if (n.includes('recce')) return 'recce';
+  if (n.includes('baseline')) return 'baseline';
+  if (n.includes('borehole') || n.includes('rehab')) return 'new-bh';
+  return '';
+}
+
+function formatLocationChip(memberAssignments, memberId) {
+  if (!memberAssignments.length) {
+    return `<button type="button" class="location-chip is-empty" data-team-loc="${esc(memberId)}" title="Click to assign Tanzania locations to this member">
+      <svg class="icon icon-sm" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z" /><circle cx="12" cy="10" r="3" />
+      </svg>
+      <span>Assign Location</span>
+    </button>`;
+  }
+  const first = memberAssignments[0];
+  const labelParts = [first.localCouncil || first.district || first.region];
+  if (first.ward) labelParts.push(`Ward ${first.ward}`);
+  const line1 = labelParts.join(' / ');
+  const parent = first.district && first.localCouncil ? ` (${first.district}, ${first.region})` : first.region ? ` (${first.region})` : '';
+  const extra = memberAssignments.length > 1 ? `<span class="location-chip-more">+${memberAssignments.length - 1} more</span>` : '';
+  return `<button type="button" class="location-chip" data-team-loc="${esc(memberId)}" title="Click to view, add, or remove locations for this member">
+    <svg class="icon icon-sm" style="width:13px;height:13px;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z" /><circle cx="12" cy="10" r="3" />
+    </svg>
+    <span>${esc(line1 + parent)}${extra}</span>
+  </button>`;
+}
+
+async function loadTeamMembers() {
+  const [usrRes, asgRes] = await Promise.all([
+    api('/api/users'),
+    api('/api/assignments'),
+  ]);
+  state.users = usrRes.users || [];
+  state.assignments = asgRes.assignments || [];
+
+  const membersAll = state.users.filter((u) => u.role === 'surveyor');
+  const superAdminCount = membersAll.filter((u) => (u.createdBy || 'Super Admin').toLowerCase().includes('admin')).length;
+  document.getElementById('team-kpi-total').textContent = membersAll.length;
+  document.getElementById('team-kpi-admin').textContent = superAdminCount;
+
+  const q = (document.getElementById('team-search')?.value || '').trim().toLowerCase();
+  const from = document.getElementById('team-from')?.value || '';
+  const to = document.getElementById('team-to')?.value || '';
+  const statusFilter = document.getElementById('team-filter-status')?.value || '';
+
+  const filtered = membersAll.filter((m) => {
+    if (statusFilter === 'active' && !m.active) return false;
+    if (statusFilter === 'inactive' && m.active) return false;
+    if (from && (m.createdAt || '').slice(0, 10) < from) return false;
+    if (to && (m.createdAt || '').slice(0, 10) > to) return false;
+    if (q) {
+      const hay = `${m.fullName} ${m.username} ${m.email || ''} ${m.phone || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const tbody = document.querySelector('#team-table tbody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:36px;">No field team members match the current filters.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((m) => {
+    const memberAsg = state.assignments.filter((a) => a.userId === m.id);
+    const mods = Array.isArray(m.allowedModules) && m.allowedModules.length ? m.allowedModules : ['All Modules'];
+    const kycColor = m.kycStatus === 'Approved' ? 'var(--text)' : m.kycStatus === 'Rejected' ? 'var(--danger)' : 'var(--warning)';
+
+    return `<tr>
+      <td>
+        <div class="member-cell">
+          <div class="member-avatar">${esc(initials(m.fullName))}</div>
+          <div>
+            <div class="member-name">${esc(m.fullName)}</div>
+            <div class="member-sub">Field Team</div>
+          </div>
+        </div>
+      </td>
+      <td>${m.email ? esc(m.email) : `<span class="muted">@${esc(m.username)}</span>`}</td>
+      <td>${m.phone ? esc(m.phone) : '<span class="muted">—</span>'}</td>
+      <td>${formatLocationChip(memberAsg, m.id)}</td>
+      <td>
+        <div class="module-chips">
+          ${mods.map((mod) => `<span class="mod-chip ${moduleChipClass(mod)}">${esc(mod)}</span>`).join('')}
+        </div>
+      </td>
+      <td>
+        <span class="creator-pill">
+          <svg class="icon icon-sm" style="width:12px;height:12px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+          </svg>
+          ${esc(m.createdBy || 'Super Admin')}
+        </span>
+      </td>
+      <td style="font-weight:500;color:${kycColor};">${esc(m.kycStatus || 'Approved')}</td>
+      <td>
+        <span class="pill ${m.active ? 'pill-status-completed' : 'pill-status-failed'}">${m.active ? 'Active' : 'Inactive'}</span>
+      </td>
+      <td style="text-align:right;white-space:nowrap;">
+        <div class="team-actions">
+          <button type="button" class="btn-member-icon" data-team-view="${esc(m.id)}" title="View member profile">
+            <svg class="icon icon-sm" style="width:14px;height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+            </svg>
+          </button>
+          <button type="button" class="btn-manage" data-team-manage="${esc(m.id)}">
+            <svg class="icon icon-sm" style="width:13px;height:13px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="7" r="4" /><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" /><path d="m16 11 2 2 4-4" />
+            </svg>
+            Manage
+          </button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  tbody.querySelectorAll('[data-team-loc]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = state.users.find((x) => x.id === btn.dataset.teamLoc);
+      if (m) openMemberLocationsModal(m);
+    });
+  });
+
+  tbody.querySelectorAll('[data-team-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = state.users.find((x) => x.id === btn.dataset.teamView);
+      if (m) openTeamMemberProfile(m);
+    });
+  });
+
+  tbody.querySelectorAll('[data-team-manage]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = state.users.find((x) => x.id === btn.dataset.teamManage);
+      if (m) openTeamMemberModal(m);
+    });
+  });
+}
+
+async function openMemberLocationsModal(member) {
+  if (!state.tanzaniaCodes.length) {
+    try {
+      const codeRes = await api('/api/codes/tanzania');
+      state.tanzaniaCodes = codeRes.codes || [];
+    } catch {}
+  }
+
+  const regions = [...new Set(state.tanzaniaCodes.map((c) => c.region))].sort();
+  const defaultProjectId = state.projects[0]?.id || 'prj-tz-01';
+
+  const renderModalContent = () => {
+    const memberAsg = state.assignments.filter((a) => a.userId === member.id);
+    document.getElementById('quick-modal-title').textContent = `Assign Locations — ${member.fullName}`;
+    document.getElementById('quick-modal-body').innerHTML = `
+      <div class="modal-section-title" style="margin-top:0;">Assigned Locations (${memberAsg.length})</div>
+      <div class="member-loc-list" id="mloc-list">
+        ${memberAsg.length
+          ? memberAsg.map((a) => {
+              const area = [a.localCouncil || a.district || a.region, a.district && a.localCouncil ? `(${a.district}, ${a.region})` : a.region && a.district ? `(${a.region})` : ''].filter(Boolean).join(' ');
+              const metaParts = [];
+              if (a.ward) metaParts.push(`Ward ${a.ward}`);
+              if (a.boreholeId) metaParts.push(a.boreholeId);
+              if (a.dueDate) metaParts.push(`Due ${a.dueDate}`);
+              if (a.notes) metaParts.push(a.notes);
+              const nextStatus = a.status === 'completed' ? 'active' : 'completed';
+              return `<div class="member-loc-item">
+                <div class="member-loc-main">
+                  <div class="member-loc-title">${esc(area)}</div>
+                  ${metaParts.length ? `<div class="member-loc-meta">${esc(metaParts.join(' · '))}</div>` : ''}
+                </div>
+                <div class="member-loc-actions">
+                  <span class="pill ${a.status === 'completed' ? 'pill-status-completed' : 'pill-info'}">${esc(a.status)}</span>
+                  <button type="button" class="btn btn-outline btn-xs" data-mloc-toggle="${esc(a.id)}" data-next-status="${nextStatus}">${a.status === 'completed' ? 'Reopen' : 'Done'}</button>
+                  <button type="button" class="btn btn-danger-outline btn-xs" data-mloc-del="${esc(a.id)}">Remove</button>
+                </div>
+              </div>`;
+            }).join('')
+          : '<p class="muted small" style="margin:6px 0;">No locations assigned to this member yet. Add one below.</p>'}
+      </div>
+
+      <div class="member-loc-divider"></div>
+      <div class="modal-section-title" style="margin-top:0;">Add New Location for ${esc(member.fullName)}</div>
+      <form id="mloc-form">
+        <div class="grid-2" style="gap:10px;">
+          <label class="field"><span>Region *</span>
+            <select id="mloc-region" required>
+              ${regions.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field"><span>District</span>
+            <select id="mloc-district"><option value="">All Districts</option></select>
+          </label>
+        </div>
+        <div class="grid-2" style="gap:10px;">
+          <label class="field"><span>Local Council</span>
+            <select id="mloc-council"><option value="">All Councils</option></select>
+          </label>
+          <label class="field"><span>Ward (Optional)</span>
+            <input id="mloc-ward" placeholder="e.g. 01" />
+          </label>
+        </div>
+        <div class="grid-2" style="gap:10px;">
+          <label class="field"><span>Specific Borehole (Optional)</span>
+            <select id="mloc-borehole">
+              <option value="">All matching boreholes</option>
+              ${state.boreholes.map((b) => `<option value="${esc(b.boreholeId)}">${esc(b.boreholeId)} — ${esc(b.name)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field"><span>Due Date (Optional)</span>
+            <input id="mloc-due" type="date" />
+          </label>
+        </div>
+        <label class="field"><span>Notes (Optional)</span>
+          <input id="mloc-notes" placeholder="Instructions for ${esc(member.fullName)}" />
+        </label>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+          <button type="button" class="btn btn-ghost btn-sm" data-close-modal="quick-modal">Close</button>
+          <button type="submit" class="btn btn-primary btn-sm">Assign Location</button>
+        </div>
+      </form>`;
+
+    const regSel = document.getElementById('mloc-region');
+    const distSel = document.getElementById('mloc-district');
+    const councilSel = document.getElementById('mloc-council');
+
+    const syncCouncils = () => {
+      const reg = regSel.value;
+      const dist = distSel.value;
+      const councils = [...new Set(
+        state.tanzaniaCodes
+          .filter((c) => c.region === reg && (!dist || c.district === dist))
+          .map((c) => c.localCouncil)
+      )].sort();
+      councilSel.innerHTML = '<option value="">All Councils</option>' +
+        councils.map((lc) => `<option value="${esc(lc)}">${esc(lc)}</option>`).join('');
+    };
+
+    const syncDistricts = () => {
+      const reg = regSel.value;
+      const districts = [...new Set(
+        state.tanzaniaCodes.filter((c) => c.region === reg).map((c) => c.district)
+      )].sort();
+      distSel.innerHTML = '<option value="">All Districts</option>' +
+        districts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+      syncCouncils();
+    };
+
+    regSel.addEventListener('change', syncDistricts);
+    distSel.addEventListener('change', syncCouncils);
+    syncDistricts();
+
+    document.getElementById('mloc-list').querySelectorAll('[data-mloc-toggle]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api(`/api/assignments/${encodeURIComponent(btn.dataset.mlocToggle)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: btn.dataset.nextStatus }),
+          });
+          toast(`Location marked ${btn.dataset.nextStatus}.`);
+          await loadTeamMembers();
+          renderModalContent();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+    });
+
+    document.getElementById('mloc-list').querySelectorAll('[data-mloc-del]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api(`/api/assignments/${encodeURIComponent(btn.dataset.mlocDel)}`, { method: 'DELETE' });
+          toast('Location removed.');
+          await loadTeamMembers();
+          renderModalContent();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+    });
+
+    document.getElementById('quick-modal-body').querySelector('[data-close-modal="quick-modal"]')?.addEventListener('click', () => {
+      document.getElementById('quick-modal').classList.add('hidden');
+    });
+
+    document.getElementById('mloc-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/assignments', {
+          method: 'POST',
+          body: JSON.stringify({
+            userId: member.id,
+            projectId: defaultProjectId,
+            region: regSel.value,
+            district: distSel.value,
+            localCouncil: councilSel.value,
+            ward: document.getElementById('mloc-ward').value.trim(),
+            boreholeId: document.getElementById('mloc-borehole').value,
+            dueDate: document.getElementById('mloc-due').value,
+            notes: document.getElementById('mloc-notes').value.trim(),
+          }),
+        });
+        toast(`Location assigned to ${member.fullName}.`);
+        await loadTeamMembers();
+        renderModalContent();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  };
+
+  renderModalContent();
+  document.getElementById('quick-modal').classList.remove('hidden');
+}
+
+function openTeamMemberProfile(m) {
+  const memberAsg = state.assignments.filter((a) => a.userId === m.id);
+  document.getElementById('quick-modal-title').textContent = m.fullName;
+  document.getElementById('quick-modal-body').innerHTML = `
+    <dl class="detail-kv">
+      <dt>Username</dt><dd><code>@${esc(m.username)}</code></dd>
+      <dt>Email</dt><dd>${esc(m.email || '—')}</dd>
+      <dt>Phone</dt><dd>${esc(m.phone || '—')}</dd>
+      <dt>Total Surveys</dt><dd><strong>${m.totalSurveys || 0}</strong></dd>
+      <dt>KYC Status</dt><dd>${esc(m.kycStatus || 'Approved')}</dd>
+      <dt>Status</dt><dd><span class="pill ${m.active ? 'pill-status-completed' : 'pill-status-failed'}">${m.active ? 'Active' : 'Inactive'}</span></dd>
+      <dt>Last Seen</dt><dd>${m.lastSeenAt ? esc(m.lastSeenAt.slice(0, 16).replace('T', ' ')) : 'Never'}</dd>
+    </dl>
+    <div class="modal-section-title">Assigned Locations (${memberAsg.length})</div>
+    ${memberAsg.length
+      ? memberAsg.map((a) => `<div class="list-item"><div><strong>${esc([a.region, a.district, a.localCouncil].filter(Boolean).join(' / '))}</strong>${a.ward ? ` · Ward ${esc(a.ward)}` : ''}<div class="muted small">${esc(a.notes || '')}</div></div><span class="pill ${a.status === 'completed' ? 'pill-status-completed' : 'pill-info'}">${esc(a.status)}</span></div>`).join('')
+      : '<p class="muted small">No locations assigned yet.</p>'}
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button type="button" class="btn btn-outline btn-sm" id="prof-assign-btn">Assign Location</button>
+      <button type="button" class="btn btn-primary btn-sm" id="prof-manage-btn">Manage Member</button>
+    </div>`;
+  document.getElementById('quick-modal').classList.remove('hidden');
+  document.getElementById('prof-assign-btn')?.addEventListener('click', () => openMemberLocationsModal(m));
+  document.getElementById('prof-manage-btn')?.addEventListener('click', () => openTeamMemberModal(m));
+}
+
+function openTeamMemberModal(existing = null) {
+  const isEdit = Boolean(existing);
+  const currentMods = new Set(existing?.allowedModules || ['All Modules']);
+
+  document.getElementById('quick-modal-title').textContent = isEdit ? `Manage — ${existing.fullName}` : 'Add Team Member';
+  document.getElementById('quick-modal-body').innerHTML = `
+    <form id="tm-form">
+      <div class="grid-2" style="gap:10px;">
+        <label class="field"><span>Full Name *</span><input id="tm-name" required value="${esc(existing?.fullName || '')}" placeholder="Neema Juma" /></label>
+        <label class="field"><span>Username *</span><input id="tm-user" ${isEdit ? 'disabled' : 'required'} value="${esc(existing?.username || '')}" placeholder="surveyor4" /></label>
+      </div>
+      <div class="grid-2" style="gap:10px;">
+        <label class="field"><span>Email</span><input id="tm-email" type="email" value="${esc(existing?.email || '')}" placeholder="name@oyugreen.com" /></label>
+        <label class="field"><span>Phone</span><input id="tm-phone" value="${esc(existing?.phone || '')}" placeholder="+255 7..." /></label>
+      </div>
+      <div class="grid-2" style="gap:10px;">
+        <label class="field"><span>${isEdit ? 'New Password (optional)' : 'Password *'}</span><input id="tm-pass" type="password" ${isEdit ? '' : 'required'} placeholder="${isEdit ? 'Leave blank to keep' : 'field123'}" /></label>
+        <label class="field"><span>KYC Status</span>
+          <select id="tm-kyc">
+            ${['Approved', 'Pending', 'Rejected'].map((k) => `<option value="${k}" ${(existing?.kycStatus || 'Approved') === k ? 'selected' : ''}>${k}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <div class="field">
+        <span>Allowed Modules</span>
+        <div class="checkbox-row">
+          ${['All Modules', 'Recce', 'Baseline', 'New Borehole'].map((mod) => `
+            <label class="checkbox-pill">
+              <input type="checkbox" name="tm-mod" value="${mod}" ${currentMods.has(mod) ? 'checked' : ''} />
+              ${mod}
+            </label>`).join('')}
+        </div>
+      </div>
+      ${isEdit ? `
+      <label class="checkbox-pill" style="margin-bottom:14px;">
+        <input id="tm-active" type="checkbox" ${existing.active ? 'checked' : ''} /> Account Active
+      </label>` : ''}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;">
+        ${isEdit ? `<button type="button" id="tm-delete-btn" class="btn btn-danger-outline btn-sm">Delete / Deactivate</button>` : '<span></span>'}
+        <button class="btn btn-primary" type="submit">${isEdit ? 'Save Changes' : 'Create Team Member'}</button>
+      </div>
+    </form>`;
+
+  document.getElementById('quick-modal').classList.remove('hidden');
+
+  document.getElementById('tm-delete-btn')?.addEventListener('click', async () => {
+    if (!confirm(`Remove or deactivate ${existing.fullName}?`)) return;
+    try {
+      const res = await api(`/api/users/${encodeURIComponent(existing.id)}`, { method: 'DELETE' });
+      document.getElementById('quick-modal').classList.add('hidden');
+      toast(res.deactivated ? 'Member deactivated (surveys preserved).' : 'Team member deleted.');
+      await loadReferenceData();
+      await loadTeamMembers();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  document.getElementById('tm-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const mods = [...document.querySelectorAll('input[name="tm-mod"]:checked')].map((el) => el.value);
+    const defaultPrjs = state.projects.length ? state.projects.map((p) => p.id) : ['prj-tz-01'];
+    const payload = {
+      fullName: document.getElementById('tm-name').value.trim(),
+      email: document.getElementById('tm-email').value.trim(),
+      phone: document.getElementById('tm-phone').value.trim(),
+      kycStatus: document.getElementById('tm-kyc').value,
+      allowedModules: mods.length ? mods : ['All Modules'],
+      assignedProjectIds: defaultPrjs,
+    };
+    const pw = document.getElementById('tm-pass').value.trim();
+    if (pw) payload.password = pw;
+
+    try {
+      if (isEdit) {
+        payload.active = document.getElementById('tm-active').checked;
+        await api(`/api/users/${encodeURIComponent(existing.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        toast('Team member updated.');
+      } else {
+        payload.username = document.getElementById('tm-user').value.trim();
+        payload.role = 'surveyor';
+        await api('/api/users', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        toast('Team member added.');
+      }
+      document.getElementById('quick-modal').classList.add('hidden');
+      await loadReferenceData();
+      await loadTeamMembers();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+}
+
+// ----- Event Binding -----
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById('login-error');
+  errEl.classList.add('hidden');
+  const apiInput = document.getElementById('login-api-url');
+  if (apiInput && apiInput.value.trim()) {
+    API_BASE = apiInput.value.trim().replace(/\/+$/, '');
+    localStorage.setItem('tz_survey_api_url', API_BASE);
+  }
+  try {
+    const res = await fetch(apiUrl('/api/auth/login'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('login-username').value.trim(),
+        password: document.getElementById('login-password').value,
+      }),
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    if (!res.ok) {
+      if (!API_BASE && window.location.hostname.endsWith('github.io')) {
+        throw new Error('Connect a live backend Server URL above (GitHub Pages hosts static frontend files only).');
+      }
+      throw new Error(json?.error || `Login failed (HTTP ${res.status})`);
+    }
+    state.token = json.token;
+    state.user = json.user;
+    localStorage.setItem('tz_survey_token', json.token);
+    localStorage.setItem('tz_survey_user', JSON.stringify(json.user));
+    await initApp();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove('hidden');
+  }
+});
+
+document.getElementById('logout-btn').addEventListener('click', logout);
+document.getElementById('refresh-btn').addEventListener('click', async () => {
+  await loadReferenceData();
+  await switchSection(state.section);
+  toast('Dashboard refreshed.');
+});
+
+document.querySelectorAll('#main-nav .nav-item').forEach((btn) => {
+  btn.addEventListener('click', () => switchSection(btn.dataset.section));
+});
+
+// Basemap switcher buttons (Overview & Boreholes maps)
+document.querySelectorAll('[data-basemap-group]').forEach((group) => {
+  const mapId = group.dataset.basemapGroup;
+  group.querySelectorAll('[data-basemap]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      group.querySelectorAll('[data-basemap]').forEach((b) => b.classList.toggle('active', b === btn));
+      window.GisMap.setBasemap(mapId, btn.dataset.basemap);
+    });
+  });
+});
+
+// Fit All buttons
+document.querySelectorAll('[data-fit-map]').forEach((btn) => {
+  btn.addEventListener('click', () => window.GisMap.fitAll(btn.dataset.fitMap));
+});
+
+// Boundary panel visibility toggle buttons
+document.querySelectorAll('[data-toggle-boundaries-panel]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mapId = btn.dataset.toggleBoundariesPanel;
+    const panel = document.querySelector(`[data-boundary-panel="${mapId}"]`);
+    if (!panel) return;
+    const isHidden = panel.classList.toggle('hidden');
+    btn.classList.toggle('btn-primary', !isHidden);
+    btn.classList.toggle('btn-outline', isHidden);
+  });
+});
+
+function syncBoundaryAllButton(mapId) {
+  const allBtn = document.querySelector(`[data-boundary-all="${mapId}"]`);
+  if (!allBtn) return;
+  const checks = Array.from(document.querySelectorAll(`[data-boundary-tier][data-map-id="${mapId}"]`));
+  const anyOn = checks.some((cb) => cb.checked);
+  allBtn.textContent = anyOn ? 'Off' : 'On';
+}
+
+// Individual boundary tier checkboxes
+document.querySelectorAll('[data-boundary-tier][data-map-id]').forEach((cb) => {
+  cb.addEventListener('change', async () => {
+    const mapId = cb.dataset.mapId;
+    const tier = cb.dataset.boundaryTier;
+    const enabled = cb.checked;
+    const statusEl = document.querySelector(`[data-boundary-status="${mapId}:${tier}"]`);
+    syncBoundaryAllButton(mapId);
+
+    if (enabled && statusEl) statusEl.textContent = '…';
+    try {
+      await window.GisMap.setBoundaryTier(mapId, tier, enabled);
+      if (statusEl) statusEl.textContent = '';
+    } catch (err) {
+      console.error('Failed to load boundary tier:', tier, err);
+      cb.checked = false;
+      syncBoundaryAllButton(mapId);
+      if (statusEl) statusEl.textContent = 'Err';
+    }
+  });
+});
+
+// Quick Off / On toggle for all boundary tiers in a panel
+document.querySelectorAll('[data-boundary-all]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const mapId = btn.dataset.boundaryAll;
+    const checks = Array.from(document.querySelectorAll(`[data-boundary-tier][data-map-id="${mapId}"]`));
+    const anyOn = checks.some((cb) => cb.checked);
+    const statusEl = document.querySelector(`[data-boundary-status="${mapId}:adm3"]`);
+
+    if (anyOn) {
+      checks.forEach((cb) => { cb.checked = false; });
+      if (statusEl) statusEl.textContent = '';
+      await window.GisMap.setAllBoundaries(mapId, false);
+    } else {
+      checks.forEach((cb) => {
+        cb.checked = cb.dataset.boundaryTier === 'adm1' || cb.dataset.boundaryTier === 'adm2';
+      });
+      await window.GisMap.setAllBoundaries(mapId, true);
+    }
+    syncBoundaryAllButton(mapId);
+  });
+});
+
+// Overview survey pins toggle
+document.getElementById('ov-toggle-surveys')?.addEventListener('click', (e) => {
+  state.overviewShowSurveys = !state.overviewShowSurveys;
+  const btn = e.currentTarget;
+  btn.classList.toggle('btn-primary', state.overviewShowSurveys);
+  btn.classList.toggle('btn-outline', !state.overviewShowSurveys);
+  window.GisMap.renderSurveyPoints('overview-map', state.overviewSurveys, {
+    visible: state.overviewShowSurveys,
+  });
+});
+
+// Borehole status filter pills
+document.querySelectorAll('#bh-status-filters [data-bh-status]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.bhStatusFilter = btn.dataset.bhStatus;
+    document.querySelectorAll('#bh-status-filters [data-bh-status]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    loadBoreholes();
+  });
+});
+
+// Fullscreen map toggle
+document.getElementById('bh-fullscreen-btn')?.addEventListener('click', (e) => {
+  const card = document.getElementById('borehole-map-card');
+  const isFull = card.classList.toggle('map-fullscreen');
+  e.currentTarget.textContent = isFull ? 'Exit Fullscreen' : 'Expand';
+  window.GisMap.invalidate('borehole-map');
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const card = document.getElementById('borehole-map-card');
+    if (card?.classList.contains('map-fullscreen')) {
+      card.classList.remove('map-fullscreen');
+      const btn = document.getElementById('bh-fullscreen-btn');
+      if (btn) btn.textContent = 'Expand';
+      window.GisMap.invalidate('borehole-map');
+    }
+  }
+});
+
+document.getElementById('breadcrumb-home')?.addEventListener('click', () => switchSection('overview'));
+document.getElementById('import-survey-nav-btn')?.addEventListener('click', () => switchSection('boreholes'));
+document.getElementById('ov-view-all-surveys')?.addEventListener('click', () => switchSection('surveys'));
+document.querySelectorAll('#activity-mode-toggle .chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.activityMode = btn.dataset.actMode || 'daily';
+    document.querySelectorAll('#activity-mode-toggle .chip').forEach((b) => b.classList.toggle('active', b === btn));
+    if (state.lastOverviewData) renderOverviewActivityBlock(state.lastOverviewData);
+  });
+});
+let _ovResizeTimer = null;
+window.addEventListener('resize', () => {
+  if (state.section !== 'overview' || !state.lastOverviewData) return;
+  clearTimeout(_ovResizeTimer);
+  _ovResizeTimer = setTimeout(() => {
+    renderOverviewActivityBlock(state.lastOverviewData);
+  }, 150);
+});
+
+['srv-search', 'srv-type', 'srv-approval', 'srv-status', 'srv-assigned', 'srv-province', 'srv-district', 'srv-council', 'srv-surveyor', 'srv-from', 'srv-to'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener(id === 'srv-search' ? 'input' : 'change', () => {
+    if (id === 'srv-province') syncSurveyDistrictDropdown();
+    if (id === 'srv-district') syncSurveyCouncilDropdown();
+    loadSurveys();
+  });
+});
+document.getElementById('srv-clear-filters').addEventListener('click', () => {
+  ['srv-search', 'srv-type', 'srv-approval', 'srv-status', 'srv-assigned', 'srv-province', 'srv-district', 'srv-council', 'srv-surveyor', 'srv-from', 'srv-to'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  syncSurveyDistrictDropdown();
+  loadSurveys();
+});
+
+document.getElementById('export-csv-btn').addEventListener('click', () => downloadExport('csv'));
+document.getElementById('export-xls-btn').addEventListener('click', () => downloadExport('excel'));
+
+document.querySelectorAll('[data-builder-type]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.builderType = btn.dataset.builderType;
+    document.querySelectorAll('[data-builder-type]').forEach((b) => b.classList.toggle('active', b === btn));
+    loadFormBuilder();
+  });
+});
+
+document.getElementById('builder-add-field').addEventListener('click', () => {
+  state.builderFields.push({
+    id: `question_${state.builderFields.length + 1}`,
+    label: 'New Survey Question',
+    type: 'text',
+    required: false,
+  });
+  renderBuilderFields();
+});
+
+document.getElementById('builder-publish-btn').addEventListener('click', async () => {
+  try {
+    const res = await api(`/api/forms/${state.builderType}`, {
+      method: 'PUT',
+      body: JSON.stringify({ title: state.builderTitle, fields: state.builderFields }),
+    });
+    toast(`Published ${state.builderType} form v${res.version}!`);
+    await loadFormBuilder();
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+document.getElementById('bh-search').addEventListener('input', loadBoreholes);
+
+document.getElementById('team-add-btn')?.addEventListener('click', () => openTeamMemberModal(null));
+document.getElementById('team-search')?.addEventListener('input', loadTeamMembers);
+['team-from', 'team-to', 'team-filter-status'].forEach((id) => {
+  document.getElementById(id)?.addEventListener('change', loadTeamMembers);
+});
+
+document.getElementById('config-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/config', {
+      method: 'PUT',
+      body: JSON.stringify({
+        surveyIdTemplate: document.getElementById('cfg-template').value.trim(),
+        maxDistanceMeters: Number(document.getElementById('cfg-distance').value),
+        maxAccuracyMeters: Number(document.getElementById('cfg-accuracy').value),
+      }),
+    });
+    toast('Configuration saved.');
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+document.querySelectorAll('[data-close-modal]').forEach((el) => {
+  el.addEventListener('click', () => document.getElementById(el.dataset.closeModal).classList.add('hidden'));
+});
+
+// ----- App Updates (Self-hosted APK Releases) -----
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes || 0} B`;
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(2)} MB`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+async function loadAppUpdates() {
+  const latestBody = document.getElementById('latest-release-body');
+  const latestBadge = document.getElementById('latest-release-badge');
+  const tbody = document.querySelector('#releases-table tbody');
+  const countEl = document.getElementById('releases-count');
+
+  try {
+    const res = await api('/api/app/releases');
+    const releases = res.releases || [];
+    countEl.textContent = `${releases.length} release(s)`;
+
+    const latest = releases[0] || null;
+
+    if (latest) {
+      latestBadge.className = 'pill pill-success';
+      latestBadge.textContent = `Live: v${latest.versionName} (Build ${latest.versionCode})`;
+      latestBody.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
+          <div>
+            <div style="font-size:1rem;font-weight:600;color:var(--text);">
+              v${esc(latest.versionName)} <span class="muted" style="font-weight:400;">(Build ${latest.versionCode})</span>
+            </div>
+            <div class="muted" style="margin-top:4px;">
+              <code>${esc(latest.fileName)}</code> · <strong>${esc(formatBytes(latest.sizeBytes))}</strong> ·
+              Uploaded ${esc((latest.uploadedAt || '').slice(0, 16).replace('T', ' '))}
+            </div>
+          </div>
+          <a class="btn btn-primary btn-sm" href="${esc(latest.downloadUrl)}" download>Download APK</a>
+        </div>`;
+    } else {
+      latestBadge.className = 'pill pill-warning';
+      latestBadge.textContent = 'No update uploaded';
+      latestBody.innerHTML = 'No APK uploaded yet. Upload one above and field apps will automatically receive it.';
+    }
+
+    tbody.innerHTML = releases.length
+      ? releases
+          .map(
+            (r) => `<tr>
+              <td><strong>v${esc(r.versionName)}</strong><div class="muted" style="font-size:0.71rem;">Build ${r.versionCode}</div></td>
+              <td><code>${esc(r.fileName)}</code></td>
+              <td>${esc(formatBytes(r.sizeBytes))}</td>
+              <td class="small">${esc((r.uploadedAt || '').slice(0, 16).replace('T', ' '))}</td>
+              <td>
+                <div style="display:flex;gap:6px;">
+                  <a class="btn btn-outline btn-xs" href="${esc(r.downloadUrl)}" download>Download</a>
+                  <button class="btn btn-danger-outline btn-xs" data-del-release="${esc(r.id)}">Delete</button>
+                </div>
+              </td>
+            </tr>`
+          )
+          .join('')
+      : '<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">No previous releases yet.</td></tr>';
+
+    tbody.querySelectorAll('[data-del-release]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delRelease;
+        try {
+          await api(`/api/app/releases/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          toast('Release deleted.');
+          await loadAppUpdates();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+    });
+  } catch (err) {
+    latestBadge.className = 'pill pill-danger';
+    latestBadge.textContent = 'Error';
+    latestBody.textContent = err.message;
+  }
+}
+
+const relDropzone = document.getElementById('rel-dropzone');
+const relFileInput = document.getElementById('rel-file');
+const relFileLabel = document.getElementById('rel-file-label');
+const relFileSub = document.getElementById('rel-file-sub');
+
+function updateSelectedApkLabel(file) {
+  if (file) {
+    relFileLabel.textContent = file.name;
+    relFileSub.textContent = `${formatBytes(file.size)} — ready to publish`;
+    relDropzone.classList.add('is-active');
+  } else {
+    relFileLabel.textContent = 'Select or drop an APK file';
+    relFileSub.textContent = 'Android package (.apk) · maximum 200 MB';
+    relDropzone.classList.remove('is-active');
+  }
+}
+
+relFileInput?.addEventListener('change', () => updateSelectedApkLabel(relFileInput.files[0]));
+relDropzone?.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  relDropzone.classList.add('is-active');
+});
+relDropzone?.addEventListener('dragleave', () => updateSelectedApkLabel(relFileInput.files[0]));
+relDropzone?.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const dropped = e.dataTransfer?.files?.[0];
+  if (dropped) {
+    const dt = new DataTransfer();
+    dt.items.add(dropped);
+    relFileInput.files = dt.files;
+    updateSelectedApkLabel(dropped);
+  }
+});
+
+document.getElementById('release-upload-form')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const file = relFileInput.files[0];
+
+  if (!file) return toast('Please choose an .apk file.', true);
+  if (!file.name.toLowerCase().endsWith('.apk')) return toast('Only .apk files are supported.', true);
+
+  const btn = document.getElementById('rel-upload-btn');
+  const wrap = document.getElementById('rel-progress-wrap');
+  const bar = document.getElementById('rel-progress-bar');
+  const pctEl = document.getElementById('rel-progress-pct');
+  const lblEl = document.getElementById('rel-progress-label');
+
+  btn.disabled = true;
+  wrap.classList.remove('hidden');
+  bar.style.width = '0%';
+  pctEl.textContent = '0%';
+  lblEl.textContent = `Uploading ${file.name}...`;
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', apiUrl('/api/app/releases'), true);
+  xhr.setRequestHeader('Authorization', `Bearer ${state.token}`);
+  xhr.setRequestHeader('Content-Type', 'application/vnd.android.package-archive');
+  xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+
+  xhr.upload.onprogress = (ev) => {
+    if (ev.lengthComputable) {
+      const pct = Math.round((ev.loaded / ev.total) * 100);
+      bar.style.width = `${pct}%`;
+      pctEl.textContent = `${pct}%`;
+    }
+  };
+
+  xhr.onload = async () => {
+    btn.disabled = false;
+    wrap.classList.add('hidden');
+    let json = {};
+    try { json = JSON.parse(xhr.responseText || '{}'); } catch {}
+    if (xhr.status >= 200 && xhr.status < 300) {
+      const rel = json.release || {};
+      toast(`Published v${rel.versionName || '?'} (Build ${rel.versionCode || '?'})! Users can now update.`);
+      document.getElementById('release-upload-form').reset();
+      updateSelectedApkLabel(null);
+      await loadAppUpdates();
+    } else if (xhr.status === 401) {
+      logout();
+    } else {
+      toast(json.error || `Upload failed (HTTP ${xhr.status})`, true);
+    }
+  };
+
+  xhr.onerror = () => {
+    btn.disabled = false;
+    wrap.classList.add('hidden');
+    toast('Network error during APK upload.', true);
+  };
+
+  xhr.send(file);
+});
+
+// ----- Client-side Anti-Copy & Framing Protection -----
+(function enableClientProtection() {
+  if (window.top !== window.self) {
+    try { window.top.location = window.self.location; } catch {}
+  }
+  const isEditable = (el) => {
+    if (!el) return false;
+    const tag = (el.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+  };
+  document.addEventListener('contextmenu', (e) => {
+    if (!isEditable(e.target)) e.preventDefault();
+  });
+  document.addEventListener('dragstart', (e) => {
+    if (!isEditable(e.target)) e.preventDefault();
+  });
+  document.addEventListener('copy', (e) => {
+    if (!isEditable(e.target)) e.preventDefault();
+  });
+  document.addEventListener('cut', (e) => {
+    if (!isEditable(e.target)) e.preventDefault();
+  });
+  document.addEventListener('keydown', (e) => {
+    const k = (e.key || '').toLowerCase();
+    const ctrlOrMeta = e.ctrlKey || e.metaKey;
+    if (
+      k === 'f12' ||
+      (ctrlOrMeta && e.shiftKey && (k === 'i' || k === 'j' || k === 'c')) ||
+      (ctrlOrMeta && (k === 'u' || k === 's' || k === 'p'))
+    ) {
+      e.preventDefault();
+      return false;
+    }
+  });
+})();
+
+(function initApiFieldVisibility() {
+  const wrap = document.getElementById('login-api-wrap');
+  const input = document.getElementById('login-api-url');
+  if (!wrap || !input) return;
+  if (API_BASE) input.value = API_BASE;
+  if (window.location.hostname.endsWith('github.io') || (!isLocalHost && !API_BASE)) {
+    wrap.classList.remove('hidden');
+  }
+})();
+
+loadLoginStats();
+setInterval(() => {
+  const loginView = document.getElementById('login-view');
+  if (loginView && !loginView.classList.contains('hidden')) loadLoginStats();
+}, 30000);
+initApp();

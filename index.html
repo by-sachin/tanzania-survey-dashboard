@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>OYU Green — Field Survey &amp; GIS Operations Console</title>
+  <link rel="icon" type="image/png" href="assets/oyu_green_icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css?v=20261227d" />
+</head>
+<body>
+  <!-- Login View -->
+  <div id="login-view" class="login-screen">
+    <div class="login-aside">
+      <div class="login-hero-inner">
+        <div class="login-hero-brand">
+          <img src="assets/oyu_green_logo_white.png" alt="OYU Green" class="login-hero-logo" />
+        </div>
+
+        <div class="login-aside-content">
+          <h2>Streamlined project oversight for water access initiatives.</h2>
+          <p>Enterprise-ready admin tools for monitoring borehole rehabilitation, managing NGOs, coordinating field teams, and tracking operational impact in one secure dashboard.</p>
+        </div>
+
+        <div class="login-stat-cards">
+          <div class="login-stat-card">
+            <div class="login-stat-val" id="login-stat-rehab">0</div>
+            <div class="login-stat-lbl">Rehab Completed</div>
+          </div>
+          <div class="login-stat-card">
+            <div class="login-stat-val" id="login-stat-boreholes">0</div>
+            <div class="login-stat-lbl">Boreholes Tracked</div>
+          </div>
+          <div class="login-stat-card">
+            <div class="login-stat-val" id="login-stat-surveys">0</div>
+            <div class="login-stat-lbl">Surveys Completed</div>
+          </div>
+          <div class="login-stat-card">
+            <div class="login-stat-val" id="login-stat-households">0</div>
+            <div class="login-stat-lbl">Total Households Served</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sk-dev-strip">
+        <span>Developed by</span>
+        <img src="assets/studio_kotlin_logo.jpg" alt="Studio Kotlin" class="sk-wordmark-img" />
+      </div>
+    </div>
+
+    <div class="login-main">
+      <div class="login-card">
+        <div class="brand-row">
+          <div class="oyu-logo-badge">
+            <img src="assets/oyu_green_icon.png" alt="OYU Green" class="oyu-icon-img" />
+          </div>
+          <div>
+            <h1>OYU Green Console</h1>
+            <p>Enter your administrator credentials</p>
+          </div>
+        </div>
+        <form id="login-form" autocomplete="off">
+          <label class="field">
+            <span>Email or Username</span>
+            <input id="login-username" type="text" autocomplete="username" placeholder="name@oyugreen.com" required />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+          </label>
+          <label class="field hidden" id="login-api-wrap">
+            <span>Backend Server URL</span>
+            <input id="login-api-url" type="url" placeholder="https://your-backend-server.com" />
+          </label>
+          <div id="login-error" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block mt-2">Sign in</button>
+        </form>
+        <div class="login-credit">
+          <img src="assets/studio_kotlin_icon.jpg" alt="Studio Kotlin" class="sk-icon-img" />
+          <span>Developed by <strong>Studio Kotlin</strong> for <strong>Oyu Green</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Dashboard Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="oyu-logo-badge is-sidebar">
+          <img src="assets/oyu_green_icon.png" alt="OYU Green" class="oyu-icon-img" />
+        </div>
+        <div>
+          <div class="brand-title">OYU Green</div>
+          <div class="brand-sub">Field Survey Console</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="main-nav">
+        <button class="nav-item active" data-section="overview">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+          Overview
+        </button>
+        <button class="nav-item" data-section="surveys">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="M9 12h6M9 16h4" />
+          </svg>
+          Surveys
+        </button>
+        <button class="nav-item" data-section="boreholes">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" /><line x1="9" y1="3" x2="9" y2="18" /><line x1="15" y1="6" x2="15" y2="21" />
+          </svg>
+          Boreholes &amp; GIS Map
+        </button>
+        <button class="nav-item" data-section="team">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          Team Members
+        </button>
+
+        <div class="nav-divider">Administration</div>
+        <button class="nav-item" data-section="form-builder">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          Form Builder
+        </button>
+        <button class="nav-item" data-section="admin">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" />
+          </svg>
+          Sync &amp; OneDrive
+        </button>
+        <button class="nav-item" data-section="updates">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          App Updates
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-row">
+          <span id="onedrive-dot" class="status-dot local"></span>
+          <span id="onedrive-badge">OneDrive: Local Staging</span>
+        </div>
+        <div class="user-card">
+          <div id="current-user-avatar" class="user-avatar">AD</div>
+          <div class="user-meta">
+            <div id="current-user-name" class="user-name">Admin</div>
+            <div id="current-user-role" class="user-role">Administrator</div>
+          </div>
+          <button id="logout-btn" class="icon-btn-dark" title="Sign out" aria-label="Sign out">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </button>
+        </div>
+        <div class="sidebar-credit">
+          <img src="assets/studio_kotlin_icon.jpg" alt="Studio Kotlin" class="sk-icon-img" />
+          <div class="sidebar-credit-text">
+            <span>Developed by</span>
+            <strong>Studio Kotlin</strong>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <div class="breadcrumb">
+        <button type="button" id="breadcrumb-home" title="Overview" aria-label="Home">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" />
+          </svg>
+        </button>
+        <span>&rsaquo;</span>
+        <span id="breadcrumb-current" class="breadcrumb-current">Overview</span>
+      </div>
+
+      <header class="topbar">
+        <div>
+          <h2 id="page-title">Overview</h2>
+          <p id="page-subtitle">Real-time summary of Recce &amp; Baseline field surveys across Tanzania.</p>
+        </div>
+        <div class="topbar-right">
+          <div class="topbar-actions" id="topbar-actions-default">
+            <span id="ov-last-updated" class="ov-live-pill">
+              <span class="ov-live-dot"></span>Live
+            </span>
+            <button id="refresh-btn" class="btn btn-outline btn-sm">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" /><polyline points="21 3 21 9 15 9" />
+              </svg>
+              Refresh
+            </button>
+          </div>
+          <div class="topbar-actions hidden" id="topbar-actions-surveys">
+            <button id="export-csv-btn" class="btn btn-outline">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              Download Survey Data
+            </button>
+            <button id="export-xls-btn" class="btn btn-outline" title="Export Excel (.xls)">
+              Excel (.xls)
+            </button>
+            <button id="import-survey-nav-btn" class="btn btn-primary">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              Import Survey Data
+            </button>
+          </div>
+          <div class="topbar-actions hidden" id="topbar-actions-team">
+            <button id="team-add-btn" class="btn btn-primary">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><line x1="19" y1="8" x2="19" y2="14" /><line x1="22" y1="11" x2="16" y2="11" />
+              </svg>
+              Add Team Member
+            </button>
+          </div>
+          <div class="notif-bell-wrap" id="notif-bell-wrap">
+            <button id="notif-bell-btn" class="notif-bell-btn" type="button" title="Survey notifications" aria-label="Survey notifications" aria-expanded="false">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span id="notif-badge" class="notif-badge hidden">0</span>
+            </button>
+            <div id="notif-dropdown" class="notif-dropdown hidden" role="menu">
+              <div class="notif-dropdown-header">
+                <strong>Notifications</strong>
+                <div class="notif-header-actions">
+                  <button id="notif-enable-desktop-btn" class="notif-link-btn hidden" type="button">Desktop alerts</button>
+                  <button id="notif-read-all-btn" class="notif-link-btn" type="button">Mark all read</button>
+                </div>
+              </div>
+              <div id="notif-list" class="notif-list">
+                <div class="notif-empty">No new survey notifications yet.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div id="global-toast" class="toast hidden"></div>
+
+      <!-- SECTION 1: OVERVIEW -->
+      <section id="section-overview" class="section-panel">
+        <div id="kpi-grid" class="kpi-grid kpi-grid-6"></div>
+
+        <div class="grid-2-1">
+          <div class="card map-card ov-map-card">
+            <div class="map-card-header">
+              <div>
+                <h3 style="margin:0;font-size:0.92rem;font-weight:600;">Tanzania Coverage Map</h3>
+                <div class="card-header-sub">Live spatial view of boreholes &amp; field survey pins</div>
+              </div>
+              <div class="map-toolbar">
+                <div class="segmented" data-basemap-group="overview-map">
+                  <button type="button" class="chip active" data-basemap="street">OpenStreetMap</button>
+                  <button type="button" class="chip" data-basemap="satellite">Satellite</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-xs" data-toggle-boundaries-panel="overview-map" title="Show or hide Tanzania administrative boundaries">Boundaries</button>
+                <button type="button" class="btn btn-outline btn-xs" id="ov-toggle-surveys" title="Toggle survey GPS pins">Surveys</button>
+                <button type="button" class="btn btn-outline btn-xs" data-fit-map="overview-map" title="Fit all points">Fit</button>
+              </div>
+            </div>
+            <div class="map-stage">
+              <div id="overview-map" class="gis-map-overview"></div>
+              <div class="boundary-panel" data-boundary-panel="overview-map">
+                <div class="boundary-panel-head">
+                  <span>Boundary Tiers</span>
+                  <button type="button" class="boundary-all-btn" data-boundary-all="overview-map">Off</button>
+                </div>
+                <label class="boundary-row">
+                  <input type="checkbox" data-boundary-tier="adm1" data-map-id="overview-map" checked />
+                  <span class="boundary-swatch adm1"></span>
+                  <span>Region (ADM1)</span>
+                </label>
+                <label class="boundary-row">
+                  <input type="checkbox" data-boundary-tier="adm2" data-map-id="overview-map" checked />
+                  <span class="boundary-swatch adm2"></span>
+                  <span>District (ADM2)</span>
+                </label>
+                <label class="boundary-row">
+                  <input type="checkbox" data-boundary-tier="adm3" data-map-id="overview-map" />
+                  <span class="boundary-swatch adm3"></span>
+                  <span>Ward (ADM3)</span>
+                  <span class="boundary-meta" data-boundary-status="overview-map:adm3"></span>
+                </label>
+              </div>
+              <div class="map-overlay-bar">
+                <div class="map-legend">
+                  <span class="map-legend-item"><span class="map-legend-dot active"></span>Active</span>
+                  <span class="map-legend-item"><span class="map-legend-dot repair"></span>Repair</span>
+                  <span class="map-legend-item"><span class="map-legend-dot inactive"></span>Inactive</span>
+                  <span class="map-legend-item"><span class="map-legend-dot recce"></span>Recce Pin</span>
+                  <span class="map-legend-item"><span class="map-legend-dot baseline"></span>Baseline Pin</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Survey Mix &amp; Coverage</h3>
+                <div class="card-header-sub">Recce vs Baseline &amp; borehole progress</div>
+              </div>
+            </div>
+            <div id="chart-donut" class="chart-box compact"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Survey Activity Trend</h3>
+              <div class="card-header-sub">Continuous daily submission volume and cumulative progress</div>
+            </div>
+            <div class="segmented" id="activity-mode-toggle">
+              <button type="button" class="chip active" data-act-mode="daily">Daily</button>
+              <button type="button" class="chip" data-act-mode="cumulative">Cumulative</button>
+            </div>
+          </div>
+          <div id="ov-activity-stats" class="ov-stat-strip"></div>
+          <div id="chart-daily-activity" class="chart-box"></div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Borehole Health</h3>
+                <div class="card-header-sub">Asset operational status &amp; averages</div>
+              </div>
+            </div>
+            <div id="chart-bh-health"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Sync Reliability</h3>
+                <div class="card-header-sub">Offline-to-server pipeline status</div>
+              </div>
+            </div>
+            <div id="chart-sync-health"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>GPS Validation Quality</h3>
+                <div class="card-header-sub">Field accuracy &amp; 10m geofence compliance</div>
+              </div>
+            </div>
+            <div id="chart-gps-quality"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Surveys by Region</h3>
+                <div class="card-header-sub">Top regions ranked by submission count</div>
+              </div>
+            </div>
+            <div id="chart-by-province" class="chart-box"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Surveys by District</h3>
+                <div class="card-header-sub">Top districts ranked by submission count</div>
+              </div>
+            </div>
+            <div id="chart-by-district" class="chart-box"></div>
+          </div>
+        </div>
+
+        <div class="grid-1-2" style="margin-bottom:16px;">
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-header">
+              <div>
+                <h3>Team Leaderboard</h3>
+                <div class="card-header-sub">Recce &amp; Baseline output per member</div>
+              </div>
+            </div>
+            <div id="chart-by-surveyor" class="chart-box"></div>
+          </div>
+
+          <div class="card table-card" style="margin-bottom:0;">
+            <div class="card-header" style="padding:16px 20px 10px;margin-bottom:0;">
+              <div>
+                <h3>Recent Submissions</h3>
+                <div class="card-header-sub">Latest field entries synced to server</div>
+              </div>
+              <button type="button" id="ov-view-all-surveys" class="btn btn-ghost btn-sm">View all →</button>
+            </div>
+            <div class="table-wrap">
+              <table id="ov-recent-table" class="ov-feed-table">
+                <thead>
+                  <tr>
+                    <th>Borehole / ID</th>
+                    <th>Type</th>
+                    <th>Location</th>
+                    <th>Surveyor</th>
+                    <th>GPS</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: SURVEY MANAGEMENT (Matches Clean Enterprise Table Layout) -->
+      <section id="section-surveys" class="section-panel hidden">
+        <div class="inline-filter-card">
+          <div class="filter-row">
+            <div class="search-input-wrap">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input type="search" id="srv-search" aria-label="Search surveys" placeholder="Search by borehole ID, survey ID, or surveyor..." />
+            </div>
+
+            <label class="inline-filter">
+              <span>Type:</span>
+              <select id="srv-type">
+                <option value="">All Types</option>
+                <option value="RECCE">Recce</option>
+                <option value="BASELINE">Baseline</option>
+              </select>
+            </label>
+
+            <label class="inline-filter">
+              <span>Review:</span>
+              <select id="srv-approval">
+                <option value="">All Reviews</option>
+                <option value="pending">Pending Review</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </label>
+
+            <label class="inline-filter">
+              <span>Sync:</span>
+              <select id="srv-status">
+                <option value="">All Sync</option>
+                <option value="synced">Synced</option>
+                <option value="pending">Pending</option>
+                <option value="failed">Flagged</option>
+              </select>
+            </label>
+
+            <label class="inline-filter">
+              <span>Assigned To:</span>
+              <select id="srv-assigned"><option value="">All Assignees</option></select>
+            </label>
+
+            <label class="inline-filter">
+              <span>Created By:</span>
+              <select id="srv-surveyor"><option value="">All Creators</option></select>
+            </label>
+
+            <div class="date-range-pill">
+              <input type="date" id="srv-from" title="From Date" />
+              <span>to</span>
+              <input type="date" id="srv-to" title="To Date" />
+            </div>
+          </div>
+
+          <div class="filter-row">
+            <label class="inline-filter">
+              <span>Region:</span>
+              <select id="srv-province"><option value="">All Regions</option></select>
+            </label>
+
+            <label class="inline-filter">
+              <span>District:</span>
+              <select id="srv-district"><option value="">All Districts</option></select>
+            </label>
+
+            <label class="inline-filter">
+              <span>Local Council:</span>
+              <select id="srv-council"><option value="">All Local Councils</option></select>
+            </label>
+
+            <div class="tabs-spacer"></div>
+            <span id="surveys-count" class="muted small tabular">0 surveys</span>
+            <button id="srv-clear-filters" class="btn btn-ghost btn-sm" type="button">Clear filters</button>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table id="surveys-table" class="surveys-clean-table">
+              <thead>
+                <tr>
+                  <th>BOREHOLE</th>
+                  <th>TYPE</th>
+                  <th>ASSIGNED TO</th>
+                  <th>CREATED BY</th>
+                  <th>DATE</th>
+                  <th>SCORE</th>
+                  <th>STATUS</th>
+                  <th style="text-align:right;">ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: BOREHOLES & GIS MAP -->
+      <section id="section-boreholes" class="section-panel hidden">
+        <div id="borehole-map-card" class="card map-card" style="margin-bottom:16px;">
+            <div class="map-card-header">
+              <div class="status-pills" id="bh-status-filters">
+                <button type="button" class="status-pill-btn active" data-bh-status="">All <span class="count" id="bh-count-all">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="Active"><span class="map-legend-dot active"></span>Active <span class="count" id="bh-count-active">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="Needs Repair"><span class="map-legend-dot repair"></span>Repair <span class="count" id="bh-count-repair">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="Inactive"><span class="map-legend-dot inactive"></span>Inactive <span class="count" id="bh-count-inactive">0</span></button>
+              </div>
+              <div class="map-toolbar">
+                <div class="segmented" data-basemap-group="borehole-map">
+                  <button type="button" class="chip active" data-basemap="street">OpenStreetMap</button>
+                  <button type="button" class="chip" data-basemap="satellite">Satellite</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-xs" data-toggle-boundaries-panel="borehole-map" title="Show or hide Tanzania administrative boundaries">Boundaries</button>
+                <button type="button" class="btn btn-outline btn-xs" data-fit-map="borehole-map" title="Zoom to fit all boreholes">Fit All</button>
+                <button type="button" class="btn btn-outline btn-xs" id="bh-fullscreen-btn" title="Toggle fullscreen map">Expand</button>
+              </div>
+            </div>
+            <div class="map-stage">
+              <div id="borehole-map" class="gis-map"></div>
+              <div class="boundary-panel" data-boundary-panel="borehole-map">
+                <div class="boundary-panel-head">
+                  <span>Boundary Tiers</span>
+                  <button type="button" class="boundary-all-btn" data-boundary-all="borehole-map">Off</button>
+                </div>
+                <label class="boundary-row">
+                  <input type="checkbox" data-boundary-tier="adm1" data-map-id="borehole-map" checked />
+                  <span class="boundary-swatch adm1"></span>
+                  <span>Region (ADM1)</span>
+                </label>
+                <label class="boundary-row">
+                  <input type="checkbox" data-boundary-tier="adm2" data-map-id="borehole-map" checked />
+                  <span class="boundary-swatch adm2"></span>
+                  <span>District (ADM2)</span>
+                </label>
+                <label class="boundary-row">
+                  <input type="checkbox" data-boundary-tier="adm3" data-map-id="borehole-map" />
+                  <span class="boundary-swatch adm3"></span>
+                  <span>Ward (ADM3)</span>
+                  <span class="boundary-meta" data-boundary-status="borehole-map:adm3"></span>
+                </label>
+              </div>
+              <div class="map-overlay-bar">
+                <div id="bh-map-coords" class="map-coords">Move cursor over map</div>
+              </div>
+            </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-header">
+            <div>
+              <h3>Borehole Dataset</h3>
+              <div class="card-header-sub">Click any row to locate and inspect on the map</div>
+            </div>
+            <input type="search" id="bh-search" placeholder="Search ID, name, region, district..." style="width:280px;max-width:100%;" />
+          </div>
+          <div class="table-wrap">
+            <table id="boreholes-table">
+              <thead>
+                <tr>
+                  <th>Borehole ID</th>
+                  <th>Name</th>
+                  <th>Region</th>
+                  <th>District</th>
+                  <th>Local Council</th>
+                  <th>Latitude</th>
+                  <th>Longitude</th>
+                  <th>Depth (m)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3C: TEAM MEMBERS -->
+      <section id="section-team" class="section-panel hidden">
+        <div class="team-kpi-grid">
+          <div class="team-kpi-card">
+            <div class="team-kpi-icon teal">
+              <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            </div>
+            <div>
+              <div class="team-kpi-label">All Team Members</div>
+              <div class="team-kpi-value" id="team-kpi-total">0</div>
+              <div class="team-kpi-sub">Field team members only</div>
+            </div>
+          </div>
+
+          <div class="team-kpi-card">
+            <div class="team-kpi-icon purple">
+              <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" />
+              </svg>
+            </div>
+            <div>
+              <div class="team-kpi-label">Created by Super Admin</div>
+              <div class="team-kpi-value" id="team-kpi-admin">0</div>
+              <div class="team-kpi-sub">System-assigned members</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="inline-filter-card" style="border:0;border-bottom:1px solid var(--border);border-radius:0;margin:0;box-shadow:none;">
+            <div class="filter-row team-filter-row">
+              <div class="search-input-wrap">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input type="search" id="team-search" placeholder="Search by name, username, or email..." />
+              </div>
+
+              <div class="team-date-range">
+                <label class="inline-filter">
+                  <span>Start Date</span>
+                  <input type="date" id="team-from" />
+                </label>
+                <span class="muted">–</span>
+                <label class="inline-filter">
+                  <span>End Date</span>
+                  <input type="date" id="team-to" />
+                </label>
+              </div>
+
+              <select id="team-filter-status" class="team-filter-select is-compact">
+                <option value="">All Status</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table id="team-table" class="surveys-clean-table">
+              <thead>
+                <tr>
+                  <th>MEMBER</th>
+                  <th>EMAIL</th>
+                  <th>PHONE</th>
+                  <th>LOCATION</th>
+                  <th>ALLOWED MODULES</th>
+                  <th>CREATED BY</th>
+                  <th>KYC STATUS</th>
+                  <th>STATUS</th>
+                  <th style="text-align:right;">ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: DYNAMIC FORM BUILDER -->
+      <section id="section-form-builder" class="section-panel hidden">
+        <div class="tabs-bar">
+          <div class="tab-group">
+            <button class="tab-btn active" data-builder-type="RECCE">Recce Form</button>
+            <button class="tab-btn" data-builder-type="BASELINE">Baseline Form</button>
+          </div>
+          <div class="tabs-spacer"></div>
+          <span id="builder-version-badge" class="pill pill-info">Active: v1</span>
+          <button id="builder-add-field" class="btn btn-outline btn-sm">Add Question</button>
+          <button id="builder-publish-btn" class="btn btn-primary btn-sm">Publish Version</button>
+        </div>
+
+        <div class="card">
+          <p class="muted small" style="margin-top:0;">
+            Publishing creates a new immutable version. Previously submitted surveys preserve their original schema version while mobile devices pull the latest active version automatically.
+          </p>
+          <div id="builder-fields-list" class="builder-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Version History</h3></div>
+          <div id="builder-history" class="small"></div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: ADMIN, CONFLICTS & ONEDRIVE -->
+      <section id="section-admin" class="section-panel hidden">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3>Survey ID &amp; GPS Rules</h3></div>
+            <form id="config-form">
+              <label class="field">
+                <span>Survey / Borehole ID Template</span>
+                <input id="cfg-template" type="text" placeholder="{PROV}-{DIST}-{MUNI}-W{WARD}-{SEQ}" />
+                <small class="muted">Example: <code>AR-AR-AR-W01-001</code> · Tokens: <code>{PROV}</code> <code>{DIST}</code> <code>{MUNI}</code> <code>{WARD}</code> <code>{DEV}</code> <code>{SEQ}</code></small>
+              </label>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Max Borehole Distance (m)</span>
+                  <input id="cfg-distance" type="number" min="1" max="500" />
+                </label>
+                <label class="field">
+                  <span>Max GPS Accuracy (m)</span>
+                  <input id="cfg-accuracy" type="number" min="1" max="200" />
+                </label>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Save Configuration</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Microsoft OneDrive Storage</h3></div>
+            <div id="onedrive-details" class="small"></div>
+          </div>
+        </div>
+
+        <div class="card table-card" style="margin-bottom:16px;">
+          <div class="card-header"><h3>Offline Sync Conflicts</h3></div>
+          <div class="table-wrap">
+            <table id="conflicts-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Borehole</th>
+                  <th>Survey</th>
+                  <th>Incoming ID</th>
+                  <th>Existing ID</th>
+                  <th>Device / Surveyor</th>
+                  <th>Reason</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-header"><h3>Recent Sync Activity</h3></div>
+          <div class="table-wrap">
+            <table id="logs-table">
+              <thead>
+                <tr><th>Time</th><th>Event</th><th>Survey ID</th><th>Device</th><th>Status</th><th>Message</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 6: APP UPDATES -->
+      <section id="section-updates" class="section-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Publish Android App Update</h3>
+              <div class="card-header-sub">Upload a new <code>.apk</code> build — field devices detect and prompt automatically.</div>
+            </div>
+            <span id="latest-release-badge" class="pill pill-neutral">Checking...</span>
+          </div>
+
+          <form id="release-upload-form">
+            <label id="rel-dropzone" for="rel-file" class="dropzone">
+              <span class="dropzone-icon">
+                <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </span>
+              <span id="rel-file-label" class="dropzone-title">Select or drop an APK file</span>
+              <span id="rel-file-sub" class="dropzone-sub">Android package (.apk) · maximum 200 MB</span>
+              <input id="rel-file" type="file" accept=".apk,application/vnd.android.package-archive" required style="display:none;" />
+            </label>
+
+            <div id="rel-progress-wrap" class="upload-progress hidden">
+              <div class="upload-progress-meta">
+                <span id="rel-progress-label">Uploading update...</span>
+                <span id="rel-progress-pct" class="tabular">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="rel-progress-bar" class="progress-bar"></div>
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+              <button id="rel-upload-btn" type="submit" class="btn btn-primary">Upload &amp; Publish</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="latest-release-card" class="card">
+          <div class="card-header"><h3>Current Live Version</h3></div>
+          <div id="latest-release-body" class="small muted">Loading...</div>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-header">
+            <h3>Release History</h3>
+            <span id="releases-count" class="muted small">0 releases</span>
+          </div>
+          <div class="table-wrap">
+            <table id="releases-table">
+              <thead>
+                <tr>
+                  <th>Version</th>
+                  <th>APK File</th>
+                  <th>Size</th>
+                  <th>Uploaded</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <footer class="app-footer">
+        <div class="app-footer-left">
+          <img src="assets/oyu_green_logo_light.png" alt="OYU Green" class="footer-oyu-img" />
+          <span>© 2026 <strong>Oyu Green</strong> · Field Survey &amp; GIS Operations Console</span>
+        </div>
+        <div class="app-footer-right">
+          <span>Developed by</span>
+          <img src="assets/studio_kotlin_logo.jpg" alt="Studio Kotlin" class="footer-sk-img" />
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Survey Detail Modal -->
+  <div id="detail-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal="detail-modal"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="modal-title">Survey Details</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="detail-modal">Close</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Edit Submitted Survey Modal -->
+  <div id="edit-survey-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal="edit-survey-modal"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="edit-survey-title">Edit Survey</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="edit-survey-modal">Close</button>
+      </div>
+      <div id="edit-survey-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Simple Form Modal -->
+  <div id="quick-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal="quick-modal"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="quick-modal-title">Add Item</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="quick-modal">Close</button>
+      </div>
+      <div id="quick-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="charts.js"></script>
+  <script src="map.js?v=20261227b"></script>
+  <script src="app.js?v=20261228a"></script>
+</body>
+</html>
