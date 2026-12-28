@@ -1648,7 +1648,7 @@ function renderSurveyDetailPage(s, schema) {
               valHtml = `<div class="sd-inline-photos">${f.photoUrls.map((u) => renderInlinePhotoHtml(u, f.label)).join('')}</div>`;
             } else {
               isEmpty = true;
-              valHtml = 'No photo attached';
+              valHtml = `No photo attached <button type="button" class="sd-map-link" data-sd-sync-photos="1" style="background:none;border:0;padding:0;margin-left:8px;cursor:pointer;font:inherit;font-size:0.8rem;font-weight:600;">Sync from Drive</button>`;
             }
           } else if (f.id === 'q7_gps_location' || String(f.label).toLowerCase().includes('gps location')) {
             const lat = Number(s.latitude || 0);
@@ -1895,6 +1895,13 @@ function renderSurveyDetailPage(s, schema) {
     btn.addEventListener('click', () => {
       state.activeSurveySectionKey = btn.dataset.sdSec;
       renderSurveyDetailPage(s, schema);
+    });
+  });
+  container.querySelectorAll('[data-sd-sync-photos]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Syncing...';
+      await syncDrivePhotosFromDashboard(s.surveyId);
     });
   });
   container.querySelectorAll('[data-sd-photo]').forEach((img) => {
@@ -3280,6 +3287,39 @@ document.getElementById('srv-clear-filters').addEventListener('click', () => {
   loadSurveys();
 });
 
+async function syncDrivePhotosFromDashboard(reopenSurveyId = '') {
+  try {
+    const res = await api('/api/admin/sync-photos', { method: 'POST', body: JSON.stringify({}) });
+    if (res && res.ok) {
+      toast(`Drive photo sync done: ${res.matchedCount || 0} matched, ${res.linkedCount || 0} newly linked.`);
+    } else {
+      toast('Update & redeploy Code.gs in Google Apps Script to enable automatic Drive photo linking.', true);
+    }
+    if (state.section === 'surveys' || reopenSurveyId) {
+      await loadSurveys();
+    }
+    if (state.section === 'overview' || reopenSurveyId) {
+      await loadOverview().catch(() => {});
+    }
+    if (reopenSurveyId) {
+      const updated = (state.surveys || []).find((x) => x.surveyId === reopenSurveyId)
+        || (state.overviewSurveys || []).find((x) => x.surveyId === reopenSurveyId);
+      if (updated) openSurveyDetail(updated, true);
+    }
+  } catch (err) {
+    toast(`Drive photo sync failed: ${err.message}`, true);
+  }
+}
+
+document.getElementById('sync-drive-photos-btn')?.addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  const orig = btn.innerHTML;
+  btn.textContent = 'Syncing Photos...';
+  await syncDrivePhotosFromDashboard('');
+  btn.innerHTML = orig;
+  btn.disabled = false;
+});
 document.getElementById('export-csv-btn').addEventListener('click', () => downloadExport('csv'));
 document.getElementById('export-xls-btn').addEventListener('click', () => downloadExport('excel'));
 
