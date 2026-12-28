@@ -899,8 +899,10 @@ function renderOverviewData(data) {
   if (toggleBtn) toggleBtn.classList.toggle('btn-primary', state.overviewShowSurveys);
   if (toggleBtn) toggleBtn.classList.toggle('btn-outline', !state.overviewShowSurveys);
 
+  const { photosByBh } = collectBoreholeMedia();
   window.GisMap.renderBoreholes('overview-map', state.boreholes, {
     basemap: getActiveBasemap('overview-map'),
+    photosByBorehole: photosByBh,
     fit: true,
     onSelect: (b) => {
       state.bhSelectedId = b.boreholeId;
@@ -2316,8 +2318,160 @@ function updateBoreholeCounts() {
   document.getElementById('bh-count-inactive').textContent = all.filter((b) => b.status === 'Inactive').length;
 }
 
+function collectBoreholeMedia() {
+  const photosByBh = new Map();
+  const latestSurveyByBh = new Map();
+  const allSurveys = [...(state.surveys || []), ...(state.overviewSurveys || [])];
+  const seenSurveyIds = new Set();
+
+  for (const s of allSurveys) {
+    if (!s || !s.boreholeId) continue;
+    const sid = s.surveyId || `${s.boreholeId}-${s.submittedAt}`;
+    if (seenSurveyIds.has(sid)) continue;
+    seenSurveyIds.add(sid);
+
+    const existingLatest = latestSurveyByBh.get(s.boreholeId);
+    if (!existingLatest || String(s.submittedAt || '') > String(existingLatest.submittedAt || '')) {
+      latestSurveyByBh.set(s.boreholeId, s);
+    }
+
+    const urlsSeen = new Set((photosByBh.get(s.boreholeId) || []).map((x) => x.url));
+    const list = photosByBh.get(s.boreholeId) || [];
+    const addUrl = (url, fileName) => {
+      const clean = String(url || '').trim();
+      if (!clean || !(/^https?:\/\//i.test(clean) || clean.startsWith('/')) || urlsSeen.has(clean)) return;
+      urlsSeen.add(clean);
+      list.push({ url: clean, fileName: fileName || 'Borehole photo', surveyId: s.surveyId });
+    };
+
+    if (Array.isArray(s.photos)) {
+      s.photos.forEach((p) => addUrl(p?.url, p?.fileName));
+    }
+    ['q9a_front_photo', 'q9b_additional_photo', 'q15_open_bh_photo', 'q58_stove_photo', 'q59_beneficiary_photo'].forEach((fid) => {
+      parseUrlList(s.answers?.[fid]).forEach((u) => addUrl(u, fid.replace(/_/g, ' ')));
+    });
+    if (list.length) photosByBh.set(s.boreholeId, list);
+  }
+  return { photosByBh, latestSurveyByBh };
+}
+
+function attachDriveImageFallbacks(container) {
+  if (!container) return;
+  container.querySelectorAll('img[data-fb1], img[data-fb2]').forEach((img) => {
+    if (img.dataset.fbBound === '1') return;
+    img.dataset.fbBound = '1';
+    img.addEventListener('error', () => {
+      const step = Number(img.dataset.fbStep || '0');
+      if (step === 0 && img.dataset.fb1) {
+        img.dataset.fbStep = '1';
+        img.src = img.dataset.fb1;
+      } else if (step <= 1 && img.dataset.fb2) {
+        img.dataset.fbStep = '2';
+        img.src = img.dataset.fb2;
+      } else if (img.classList.contains('bh-thumb')) {
+        const ph = document.createElement('div');
+        ph.className = 'bh-thumb-empty';
+        ph.textContent = 'Link';
+        img.replaceWith(ph);
+      } else if (img.dataset.sdPhoto) {
+        const a = document.createElement('a');
+        a.className = 'sd-photo-fallback';
+        a.href = img.dataset.sdPhoto;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = 'View photo in Google Drive →';
+        img.replaceWith(a);
+      }
+    });
+  });
+}
+
+function renderSelectedBoreholeCard(b, photosByBh, latestSurveyByBh) {
+  const card = document.getElementById('borehole-selected-card');
+  if (!card) return;
+  if (!b) {
+    card.classList.add('hidden');
+    card.innerHTML = '';
+    return;
+  }
+  const photos = photosByBh.get(b.boreholeId) || [];
+  const latest = latestSurveyByBh.get(b.boreholeId) || null;
+  const lat = Number(b.latitude || 0);
+  const lon = Number(b.longitude || 0);
+  const mapHref = `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}`;
+
+  const photosHtml = photos.length
+    ? `
+      <div class="bh-detail-photos">
+        ${photos.map((p) => {
+          const u = getPhotoDisplayUrls(p.url);
+          return `
+            <div class="bh-detail-photo-card">
+              <img
+                src="${esc(u.primary)}"
+                alt="${esc(p.fileName || b.boreholeId)}"
+                data-sd-photo="${esc(u.openUrl)}"
+                data-fb1="${esc(u.fallback1)}"
+                data-fb2="${esc(u.fallback2)}"
+                referrerpolicy="no-referrer"
+                loading="lazy"
+              />
+              <div class="bh-detail-photo-meta">
+                <span>${esc(p.fileName || 'Photo')}</span>
+                <a class="sd-photo-link" href="${esc(u.openUrl)}" target="_blank" rel="noopener">Open</a>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>`
+    : `<p class="muted small" style="margin:0;">No borehole photos uploaded yet for ${esc(b.boreholeId)}.</p>`;
+
+  card.innerHTML = `
+    <div class="bh-detail-head">
+      <div>
+        <div class="bh-detail-title">
+          <h3>${esc(b.boreholeId)}</h3>
+          <span class="pill ${bhStatusClass(b.status)}">${esc(b.status)}</span>
+          <span class="sd-count-pill">${photos.length} photo${photos.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="bh-detail-sub">
+          ${esc(b.name || '—')} · ${esc([b.province, b.district, b.municipality].filter(Boolean).join(' / ') || '—')} ·
+          <code>${lat.toFixed(5)}, ${lon.toFixed(5)}</code>
+          <a class="sd-map-link" href="${esc(mapHref)}" target="_blank" rel="noopener" style="margin-left:6px;">View Map</a>
+        </div>
+      </div>
+      <div class="bh-detail-actions">
+        ${latest ? `<button type="button" class="btn btn-primary btn-sm" id="bh-view-latest-survey">View Latest Survey &rarr;</button>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm" id="bh-close-selected">Close</button>
+      </div>
+    </div>
+    ${photosHtml}
+  `;
+  card.classList.remove('hidden');
+
+  attachDriveImageFallbacks(card);
+  card.querySelectorAll('img[data-sd-photo]').forEach((img) => {
+    img.addEventListener('click', () => window.open(img.dataset.sdPhoto, '_blank', 'noopener'));
+  });
+  document.getElementById('bh-close-selected')?.addEventListener('click', () => {
+    state.bhSelectedId = null;
+    highlightBoreholeRow('');
+    renderSelectedBoreholeCard(null, photosByBh, latestSurveyByBh);
+  });
+  document.getElementById('bh-view-latest-survey')?.addEventListener('click', () => {
+    if (latest) openSurveyDetail(latest);
+  });
+}
+
 async function loadBoreholes() {
   updateBoreholeCounts();
+  if (!state.overviewSurveys?.length && !state.surveys?.length) {
+    try {
+      const sRes = await api('/api/surveys');
+      if (Array.isArray(sRes?.surveys)) state.overviewSurveys = sRes.surveys;
+    } catch {}
+  }
+  const { photosByBh, latestSurveyByBh } = collectBoreholeMedia();
+
   const q = document.getElementById('bh-search').value.trim().toLowerCase();
   const statusFilter = state.bhStatusFilter;
 
@@ -2336,22 +2490,35 @@ async function loadBoreholes() {
   window.GisMap.renderBoreholes('borehole-map', filtered, {
     basemap: getActiveBasemap('borehole-map'),
     coordsElId: 'bh-map-coords',
+    photosByBorehole: photosByBh,
     fit: true,
     onSelect: (b) => {
       state.bhSelectedId = b.boreholeId;
       highlightBoreholeRow(b.boreholeId);
+      renderSelectedBoreholeCard(b, photosByBh, latestSurveyByBh);
     },
   });
 
+  const selectedBh = state.bhSelectedId ? filtered.find((x) => x.boreholeId === state.bhSelectedId) || null : null;
+  renderSelectedBoreholeCard(selectedBh, photosByBh, latestSurveyByBh);
+
   const tbody = document.querySelector('#boreholes-table tbody');
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:28px;">No boreholes match the current filter.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="muted" style="text-align:center;padding:28px;">No boreholes match the current filter.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered
-    .map(
-      (b) => `<tr class="is-clickable${state.bhSelectedId === b.boreholeId ? ' is-selected' : ''}" data-bh-id="${esc(b.boreholeId)}">
+    .map((b) => {
+      const bhPhotos = photosByBh.get(b.boreholeId) || [];
+      const thumbHtml = bhPhotos.length
+        ? (() => {
+            const u = getPhotoDisplayUrls(bhPhotos[0].url);
+            return `<img class="bh-thumb" src="${esc(u.primary)}" alt="${esc(b.boreholeId)}" data-fb1="${esc(u.fallback1)}" data-fb2="${esc(u.fallback2)}" referrerpolicy="no-referrer" loading="lazy" />`;
+          })()
+        : '<div class="bh-thumb-empty">—</div>';
+      return `<tr class="is-clickable${state.bhSelectedId === b.boreholeId ? ' is-selected' : ''}" data-bh-id="${esc(b.boreholeId)}">
+        <td class="bh-thumb-cell">${thumbHtml}</td>
         <td><strong>${esc(b.boreholeId)}</strong></td>
         <td>${esc(b.name)}</td>
         <td>${esc(b.province)} <span class="muted">(${esc(b.provinceCode)})</span></td>
@@ -2361,9 +2528,11 @@ async function loadBoreholes() {
         <td><code>${Number(b.longitude).toFixed(5)}</code></td>
         <td>${b.depthMeters ?? '—'}</td>
         <td><span class="pill ${bhStatusClass(b.status)}">${esc(b.status)}</span></td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join('');
+
+  attachDriveImageFallbacks(tbody);
 
   tbody.querySelectorAll('tr[data-bh-id]').forEach((row) => {
     row.addEventListener('click', () => {
@@ -2372,8 +2541,9 @@ async function loadBoreholes() {
       if (!b) return;
       state.bhSelectedId = id;
       highlightBoreholeRow(id);
+      renderSelectedBoreholeCard(b, photosByBh, latestSurveyByBh);
       window.GisMap.selectBorehole('borehole-map', id, { fly: true, openPopup: true });
-      document.getElementById('borehole-map-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      document.getElementById('borehole-selected-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
   });
 }

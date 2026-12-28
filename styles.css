@@ -3272,3 +3272,118 @@ tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--primary); 
     flex-wrap: wrap;
   }
 }
+
+/* ---------------- Borehole Photos (Map Popups, Table & Detail Card) ---------------- */
+.gis-popup-photo-wrap {
+  display: block;
+  position: relative;
+  margin: 8px 0 6px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  background: #f1f5f9;
+}
+.gis-popup-photo {
+  display: block;
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+}
+.gis-popup-photo-count {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.bh-thumb-cell {
+  width: 58px;
+}
+.bh-thumb {
+  width: 46px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid #e2e8f0;
+  display: block;
+  background: #f1f5f9;
+}
+.bh-thumb-empty {
+  width: 46px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #94a3b8;
+  font-size: 0.68rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bh-detail-card {
+  padding: 18px 20px;
+}
+.bh-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.bh-detail-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bh-detail-title h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  color: #0f172a;
+}
+.bh-detail-sub {
+  margin-top: 4px;
+  font-size: 0.83rem;
+  color: #64748b;
+}
+.bh-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bh-detail-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+.bh-detail-photo-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+.bh-detail-photo-card img {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  cursor: pointer;
+  background: #f1f5f9;
+}
+.bh-detail-photo-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  font-size: 0.74rem;
+  color: #475569;
+  gap: 6px;
+}

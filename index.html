@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261228e" />
+  <link rel="stylesheet" href="styles.css?v=20261228f" />
 </head>
 <body>
   <!-- Login View -->
@@ -575,11 +575,13 @@
             </div>
         </div>
 
+        <div id="borehole-selected-card" class="card bh-detail-card hidden" style="margin-bottom:16px;"></div>
+
         <div class="card table-card">
           <div class="card-header">
             <div>
               <h3>Borehole Dataset</h3>
-              <div class="card-header-sub">Click any row to locate and inspect on the map</div>
+              <div class="card-header-sub">Click any row to locate, inspect details, and view borehole photos</div>
             </div>
             <input type="search" id="bh-search" placeholder="Search ID, name, region, district..." style="width:280px;max-width:100%;" />
           </div>
@@ -587,6 +589,7 @@
             <table id="boreholes-table">
               <thead>
                 <tr>
+                  <th>Photo</th>
                   <th>Borehole ID</th>
                   <th>Name</th>
                   <th>Region</th>
@@ -938,7 +941,7 @@
 
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="charts.js?v=20261228a"></script>
-  <script defer src="map.js?v=20261228b"></script>
-  <script defer src="app.js?v=20261228o"></script>
+  <script defer src="map.js?v=20261228c"></script>
+  <script defer src="app.js?v=20261228p"></script>
 </body>
 </html>

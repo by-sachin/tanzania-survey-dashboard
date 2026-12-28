@@ -133,10 +133,50 @@ window.GisMap = (() => {
     });
   }
 
-  function buildBoreholePopupHtml(b) {
+  function driveImageUrls(rawUrl) {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) return null;
+    let m = clean.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/)
+      || clean.match(/[?&]id=([a-zA-Z0-9_-]{10,})/)
+      || clean.match(/\/d\/([a-zA-Z0-9_-]{10,})(?:[=/]|$)/);
+    if (m) {
+      const id = m[1];
+      return {
+        openUrl: clean,
+        primary: `https://drive.google.com/thumbnail?id=${id}&sz=w800`,
+        fb1: `https://lh3.googleusercontent.com/d/${id}=w800`,
+        fb2: `https://drive.google.com/uc?export=view&id=${id}`,
+      };
+    }
+    return { openUrl: clean, primary: clean, fb1: '', fb2: '' };
+  }
+
+  function buildPopupPhotoHtml(photoList, alt) {
+    const list = Array.isArray(photoList) ? photoList.filter((p) => p && p.url) : [];
+    if (!list.length) return '';
+    const u = driveImageUrls(list[0].url);
+    if (!u) return '';
+    const extra = list.length > 1 ? `<span class="gis-popup-photo-count">+${list.length - 1}</span>` : '';
+    return `
+      <a class="gis-popup-photo-wrap" href="${esc(u.openUrl)}" target="_blank" rel="noopener" title="Open full photo">
+        <img
+          class="gis-popup-photo"
+          src="${esc(u.primary)}"
+          alt="${esc(alt || 'Borehole photo')}"
+          data-fb1="${esc(u.fb1)}"
+          data-fb2="${esc(u.fb2)}"
+          referrerpolicy="no-referrer"
+          loading="lazy"
+        />
+        ${extra}
+      </a>`;
+  }
+
+  function buildBoreholePopupHtml(b, photos) {
     const lat = Number(b.latitude).toFixed(5);
     const lon = Number(b.longitude).toFixed(5);
     const coords = `${lat}, ${lon}`;
+    const photoHtml = buildPopupPhotoHtml(photos || b.photos || [], b.boreholeId);
     return `
       <div class="gis-popup">
         <div class="gis-popup-head">
@@ -146,6 +186,7 @@ window.GisMap = (() => {
           </div>
           <span class="pill ${statusBadgeClass(b.status)}">${esc(b.status)}</span>
         </div>
+        ${photoHtml}
         <div class="gis-popup-grid">
           <div class="gis-popup-kv"><span>Region</span><strong>${esc(b.province || '—')}</strong></div>
           <div class="gis-popup-kv"><span>District</span><strong>${esc(b.district || '—')}</strong></div>
@@ -163,6 +204,7 @@ window.GisMap = (() => {
     const lat = Number(s.latitude).toFixed(5);
     const lon = Number(s.longitude).toFixed(5);
     const isBase = s.surveyType === 'BASELINE';
+    const photoHtml = buildPopupPhotoHtml(s.photos || [], s.boreholeId || s.surveyId);
     return `
       <div class="gis-popup">
         <div class="gis-popup-head">
@@ -172,6 +214,7 @@ window.GisMap = (() => {
           </div>
           <span class="pill ${isBase ? 'pill-baseline' : 'pill-info'}">${esc(s.surveyType)}</span>
         </div>
+        ${photoHtml}
         <div class="gis-popup-grid">
           <div class="gis-popup-kv"><span>Surveyor</span><strong>${esc(s.surveyorName || '—')}</strong></div>
           <div class="gis-popup-kv"><span>Accuracy</span><strong>±${Number(s.gpsAccuracy || 0).toFixed(1)} m</strong></div>
@@ -197,6 +240,20 @@ window.GisMap = (() => {
         setTimeout(() => { btn.textContent = orig; }, 1200);
       }).catch(() => {});
     });
+    container.addEventListener('error', (e) => {
+      const img = e.target;
+      if (!img || img.tagName !== 'IMG' || !img.classList?.contains('gis-popup-photo')) return;
+      const step = Number(img.dataset.fbStep || '0');
+      if (step === 0 && img.dataset.fb1) {
+        img.dataset.fbStep = '1';
+        img.src = img.dataset.fb1;
+      } else if (step <= 1 && img.dataset.fb2) {
+        img.dataset.fbStep = '2';
+        img.src = img.dataset.fb2;
+      } else {
+        img.closest('.gis-popup-photo-wrap')?.remove();
+      }
+    }, true);
   }
 
   function fetchBoundaryGeoJson(tier) {
@@ -642,7 +699,8 @@ window.GisMap = (() => {
         zIndexOffset: isSelected ? 400 : 0,
       });
 
-      marker.bindPopup(buildBoreholePopupHtml(b), { maxWidth: 290, className: 'gis-leaflet-popup' });
+      const bhPhotos = options.photosByBorehole?.get?.(b.boreholeId) || b.photos || [];
+      marker.bindPopup(buildBoreholePopupHtml(b, bhPhotos), { maxWidth: 290, className: 'gis-leaflet-popup' });
       marker.on('click', () => {
         selectBorehole(containerId, b.boreholeId, { fly: false, openPopup: false });
         if (options.onSelect) options.onSelect(b);
