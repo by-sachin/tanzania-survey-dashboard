@@ -540,13 +540,25 @@ window.GisMap = (() => {
     updateMarkerVisibility(inst);
 
     if (options.boundaries !== false) {
-      Object.keys(BOUNDARY_CONFIG).forEach((tier) => {
-        if (BOUNDARY_CONFIG[tier].defaultOn) {
-          applyBoundaryTier(inst, tier, true).catch((err) => {
-            console.warn(`Boundary tier ${tier} failed to load:`, err);
-          });
+      const defaultTiers = Object.keys(BOUNDARY_CONFIG).filter((t) => BOUNDARY_CONFIG[t].defaultOn);
+      const runIdle = (fn) => {
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(fn, { timeout: 1500 });
+        } else {
+          setTimeout(fn, 450);
         }
-      });
+      };
+      // Defer & chain boundary GeoJSON fetches sequentially so tiles and markers render fast first.
+      const loadNext = (idx) => {
+        if (idx >= defaultTiers.length || !inst.map) return;
+        const tier = defaultTiers[idx];
+        applyBoundaryTier(inst, tier, true)
+          .catch((err) => {
+            console.warn(`Boundary tier ${tier} failed to load:`, err);
+          })
+          .finally(() => runIdle(() => loadNext(idx + 1)));
+      };
+      runIdle(() => loadNext(0));
     }
 
     return inst;

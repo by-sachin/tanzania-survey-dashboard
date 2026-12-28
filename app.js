@@ -29,7 +29,47 @@ const state = {
   notifSeenIds: new Set(),
   notifAbort: null,
   notifPollTimer: null,
+  lastRefLoadedAt: 0,
 };
+
+const DASH_CACHE_PREFIX = 'tz_survey_cache_v1_';
+function readCache(key) {
+  try {
+    const raw = localStorage.getItem(DASH_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+function writeCache(key, data) {
+  try {
+    localStorage.setItem(DASH_CACHE_PREFIX + key, JSON.stringify({ t: Date.now(), data }));
+  } catch {}
+}
+function clearDashCache() {
+  try {
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith(DASH_CACHE_PREFIX))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {}
+}
+function hydrateStateFromCache() {
+  const ref = readCache('ref');
+  if (ref) {
+    if (Array.isArray(ref.projects)) state.projects = ref.projects;
+    if (Array.isArray(ref.users)) state.users = ref.users;
+    if (Array.isArray(ref.boreholes)) state.boreholes = ref.boreholes;
+    if (Array.isArray(ref.tanzaniaCodes)) state.tanzaniaCodes = ref.tanzaniaCodes;
+    if (Array.isArray(ref.assignments)) state.assignments = ref.assignments;
+  }
+  const ov = readCache('overview');
+  if (ov && ov.data) {
+    state.lastOverviewData = ov.data;
+    if (Array.isArray(ov.surveys)) state.overviewSurveys = ov.surveys;
+  }
+}
 
 // Google Drive (Apps Script Web App) endpoint for live GitHub Pages hosting.
 const GOOGLE_DRIVE_API_URL = 'https://script.google.com/macros/s/AKfycbzUJTahRU0XmKTsDysRFuOZkmTDhW7UPw7nYecqAMwSyd9IhtaMQjaVMXamUFEbnqF1/exec';
@@ -216,6 +256,8 @@ function logout() {
   renderNotifications();
   localStorage.removeItem('tz_survey_token');
   localStorage.removeItem('tz_survey_user');
+  clearDashCache();
+  state.lastRefLoadedAt = 0;
   document.getElementById('notif-dropdown')?.classList.add('hidden');
   document.getElementById('app-shell').classList.add('hidden');
   document.getElementById('login-view').classList.remove('hidden');
@@ -235,8 +277,19 @@ async function initApp() {
   document.getElementById('current-user-role').textContent = state.user?.role || '';
   applyPreset('30d');
   bindNotificationUI();
-  await loadReferenceData();
-  await Promise.all([switchSection(state.section), loadNotifications(true)]);
+  // Paint immediately from cached data while fresh data syncs in parallel.
+  hydrateStateFromCache();
+  if (state.users.length || state.boreholes.length || state.tanzaniaCodes.length) {
+    populateFilterDropdowns();
+  }
+  if (state.section === 'overview' && state.lastOverviewData) {
+    renderOverviewData(state.lastOverviewData);
+  }
+  await Promise.all([
+    loadReferenceData().catch(() => {}),
+    switchSection(state.section).catch(() => {}),
+    loadNotifications(true).catch(() => {}),
+  ]);
   startNotificationStream();
 }
 
@@ -373,10 +426,12 @@ function startNotificationStream() {
   stopNotificationStream();
   if (!state.token) return;
 
-  // Poll keeps badge accurate in Google Drive mode and when SSE drops behind a proxy
+  // Poll keeps badge accurate in Google Drive mode and when SSE drops behind a proxy.
+  // Skip polling on hidden tabs and use a lighter interval on Apps Script to keep UI snappy.
+  const pollMs = isAppsScriptMode() ? 45000 : 15000;
   state.notifPollTimer = setInterval(() => {
-    if (state.token) loadNotifications(false);
-  }, 15000);
+    if (state.token && !document.hidden) loadNotifications(false);
+  }, pollMs);
 
   if (isAppsScriptMode()) return;
 
@@ -472,12 +527,13 @@ function bindNotificationUI() {
 }
 
 async function loadReferenceData() {
+  const appsMode = isAppsScriptMode();
   const [prjRes, usrRes, bhRes, cfgRes, codeRes] = await Promise.all([
     api('/api/projects'),
     api('/api/users'),
     api('/api/boreholes'),
     api('/api/config'),
-    api('/api/codes/tanzania').catch(() => ({ codes: [] })),
+    appsMode ? Promise.resolve({ codes: [] }) : api('/api/codes/tanzania').catch(() => ({ codes: [] })),
   ]);
   state.projects = prjRes.projects;
   state.users = usrRes.users;
@@ -485,6 +541,14 @@ async function loadReferenceData() {
   if (Array.isArray(codeRes?.codes) && codeRes.codes.length) {
     state.tanzaniaCodes = codeRes.codes;
   }
+  state.lastRefLoadedAt = Date.now();
+  writeCache('ref', {
+    projects: state.projects,
+    users: state.users,
+    boreholes: state.boreholes,
+    tanzaniaCodes: state.tanzaniaCodes,
+    assignments: state.assignments,
+  });
 
   const badge = document.getElementById('onedrive-badge');
   const dot = document.getElementById('onedrive-dot');
@@ -495,6 +559,11 @@ async function loadReferenceData() {
   dot.classList.toggle('local', !isLive);
 
   populateFilterDropdowns();
+  if (state.section === 'overview' && state.lastOverviewData) {
+    renderOverviewData(state.lastOverviewData);
+  } else if (state.section === 'boreholes') {
+    loadBoreholes();
+  }
 }
 
 function getLocationCatalog() {
@@ -669,6 +738,12 @@ async function loadOverview() {
   ]);
 
   state.lastOverviewData = data;
+  state.overviewSurveys = allSurveysRes.surveys || [];
+  writeCache('overview', { data, surveys: state.overviewSurveys });
+  renderOverviewData(data);
+}
+
+function renderOverviewData(data) {
   const s = {
     totalSurveys: 0,
     totalRecce: 0,
@@ -689,7 +764,6 @@ async function loadOverview() {
     openConflicts: s.openConflicts ?? 0,
     successRate: 100,
   };
-  state.overviewSurveys = allSurveysRes.surveys || [];
 
   const updatedEl = document.getElementById('ov-last-updated');
   if (updatedEl) {
@@ -1697,11 +1771,20 @@ function formatLocationChip(memberAssignments, memberId) {
 
 async function loadTeamMembers() {
   const [usrRes, asgRes] = await Promise.all([
-    api('/api/users'),
+    Date.now() - state.lastRefLoadedAt < 30000 && state.users.length
+      ? Promise.resolve({ users: state.users })
+      : api('/api/users'),
     api('/api/assignments'),
   ]);
   state.users = usrRes.users || [];
   state.assignments = asgRes.assignments || [];
+  writeCache('ref', {
+    projects: state.projects,
+    users: state.users,
+    boreholes: state.boreholes,
+    tanzaniaCodes: state.tanzaniaCodes,
+    assignments: state.assignments,
+  });
 
   const membersAll = state.users.filter((u) => u.role === 'surveyor');
   const superAdminCount = membersAll.filter((u) => (u.createdBy || 'Super Admin').toLowerCase().includes('admin')).length;
@@ -2148,8 +2231,8 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 
 document.getElementById('logout-btn').addEventListener('click', logout);
 document.getElementById('refresh-btn').addEventListener('click', async () => {
-  await loadReferenceData();
-  await switchSection(state.section);
+  state.lastRefLoadedAt = 0;
+  await Promise.all([loadReferenceData(), switchSection(state.section)]);
   toast('Dashboard refreshed.');
 });
 
@@ -2965,9 +3048,11 @@ document.getElementById('release-upload-form')?.addEventListener('submit', async
   });
 })();
 
-loadLoginStats();
+if (!state.token) {
+  loadLoginStats();
+}
 setInterval(() => {
   const loginView = document.getElementById('login-view');
-  if (loginView && !loginView.classList.contains('hidden')) loadLoginStats();
+  if (!document.hidden && loginView && !loginView.classList.contains('hidden')) loadLoginStats();
 }, 30000);
 initApp();
