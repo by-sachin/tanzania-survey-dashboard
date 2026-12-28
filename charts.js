@@ -6,6 +6,8 @@ window.Charts = {
     recceLight: '#14b8a6',
     baseline: '#2563eb',
     baselineLight: '#60a5fa',
+    rehab: '#7c3aed',
+    rehabLight: '#a78bfa',
     emerald: '#10b981',
     amber: '#f59e0b',
     danger: '#ef4444',
@@ -119,6 +121,7 @@ window.Charts = {
     let hitZones = '';
     const reccePts = [];
     const basePts = [];
+    const rehabPts = [];
     const totalPts = [];
 
     series.forEach((d, idx) => {
@@ -126,19 +129,29 @@ window.Charts = {
         ? pad.left + (idx / (series.length - 1)) * plotW
         : pad.left + idx * slotW + slotW / 2;
 
+      const rVal = d.recce || 0;
+      const bVal = d.baseline || 0;
+      const hVal = d.rehab || 0;
       const pyTotal = pad.top + plotH - (d.total / niceMax) * plotH;
-      const pyRecce = pad.top + plotH - (d.recce / niceMax) * plotH;
-      const pyBase = pad.top + plotH - (d.baseline / niceMax) * plotH;
+      const pyRecce = pad.top + plotH - (rVal / niceMax) * plotH;
+      const pyBase = pad.top + plotH - (bVal / niceMax) * plotH;
+      const pyRehab = pad.top + plotH - (hVal / niceMax) * plotH;
       totalPts.push([cx, pyTotal]);
       reccePts.push([cx, pyRecce]);
       basePts.push([cx, pyBase]);
+      rehabPts.push([cx, pyRehab]);
 
       if (mode === 'daily') {
-        const recceH = (d.recce / niceMax) * plotH;
-        const baseH = (d.baseline / niceMax) * plotH;
-        const baseY = pad.top + plotH - baseH;
+        const recceH = (rVal / niceMax) * plotH;
+        const baseH = (bVal / niceMax) * plotH;
+        const rehabH = (hVal / niceMax) * plotH;
+        const rehabY = pad.top + plotH - rehabH;
+        const baseY = rehabY - baseH;
         const recceY = baseY - recceH;
 
+        if (rehabH > 0) {
+          bodySvg += `<rect x="${cx - barW / 2}" y="${rehabY}" width="${barW}" height="${rehabH}" fill="url(#grad-bar-rehab)" rx="${baseH === 0 && recceH === 0 ? 4 : 0}" />`;
+        }
         if (baseH > 0) {
           bodySvg += `<rect x="${cx - barW / 2}" y="${baseY}" width="${barW}" height="${baseH}" fill="url(#grad-bar-base)" rx="${recceH === 0 ? 4 : 0}" />`;
         }
@@ -163,11 +176,13 @@ window.Charts = {
       const totalLine = this._smoothPath(totalPts);
       const recceLine = this._smoothPath(reccePts);
       const baseLine = this._smoothPath(basePts);
+      const rehabLine = this._smoothPath(rehabPts);
       const firstX = totalPts[0][0].toFixed(1);
       const lastX = totalPts[totalPts.length - 1][0].toFixed(1);
       bodySvg = `
         <path d="${totalLine} L${lastX},${baselineY} L${firstX},${baselineY} Z" fill="url(#grad-area-total)" />
         <path d="${recceLine} L${lastX},${baselineY} L${firstX},${baselineY} Z" fill="url(#grad-area-recce)" />
+        <path d="${rehabLine}" fill="none" stroke="${this.COLORS.rehab}" stroke-width="2" stroke-linecap="round" />
         <path d="${baseLine}" fill="none" stroke="${this.COLORS.baseline}" stroke-width="2" stroke-linecap="round" />
         <path d="${recceLine}" fill="none" stroke="${this.COLORS.recce}" stroke-width="2" stroke-linecap="round" />
         <path d="${totalLine}" fill="none" stroke="${this.COLORS.line}" stroke-width="2" stroke-dasharray="4,3" opacity="0.7" />
@@ -195,6 +210,10 @@ window.Charts = {
             <stop offset="0%" stop-color="${this.COLORS.baselineLight}" />
             <stop offset="100%" stop-color="${this.COLORS.baseline}" />
           </linearGradient>
+          <linearGradient id="grad-bar-rehab" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${this.COLORS.rehabLight}" />
+            <stop offset="100%" stop-color="${this.COLORS.rehab}" />
+          </linearGradient>
           <linearGradient id="grad-area-total" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="${this.COLORS.baseline}" stop-opacity="0.16" />
             <stop offset="100%" stop-color="${this.COLORS.baseline}" stop-opacity="0.01" />
@@ -216,6 +235,7 @@ window.Charts = {
       <div class="chart-legend">
         <span class="chart-legend-item"><span class="legend-swatch" style="background:${this.COLORS.recce};"></span>Recce</span>
         <span class="chart-legend-item"><span class="legend-swatch" style="background:${this.COLORS.baseline};"></span>Baseline</span>
+        <span class="chart-legend-item"><span class="legend-swatch" style="background:${this.COLORS.rehab};"></span>Rehab</span>
         <span class="chart-legend-item"><span class="legend-line ${mode === 'cumulative' ? 'dashed' : ''}"></span>${mode === 'cumulative' ? 'Cumulative total' : 'Combined trend'}</span>
       </div>`;
 
@@ -233,8 +253,9 @@ window.Charts = {
         hoverDot.innerHTML = `<circle cx="${cx}" cy="${py}" r="4.5" fill="#fff" stroke="${this.COLORS.line}" stroke-width="2" />`;
         tooltip.innerHTML = `
           <div class="tt-title">${this.escapeHtml(d.date)}</div>
-          <div class="tt-row"><span class="tt-dot" style="background:${this.COLORS.recce};"></span>Recce <strong>${d.recce}</strong></div>
-          <div class="tt-row"><span class="tt-dot" style="background:${this.COLORS.baseline};"></span>Baseline <strong>${d.baseline}</strong></div>
+          <div class="tt-row"><span class="tt-dot" style="background:${this.COLORS.recce};"></span>Recce <strong>${d.recce || 0}</strong></div>
+          <div class="tt-row"><span class="tt-dot" style="background:${this.COLORS.baseline};"></span>Baseline <strong>${d.baseline || 0}</strong></div>
+          <div class="tt-row"><span class="tt-dot" style="background:${this.COLORS.rehab};"></span>Rehab <strong>${d.rehab || 0}</strong></div>
           <div class="tt-row tt-total">${mode === 'cumulative' ? 'Cumulative' : 'Total'} <strong>${d.total}</strong></div>`;
         const rect = svg.getBoundingClientRect();
         const scaleX = rect.width / width;
@@ -263,23 +284,27 @@ window.Charts = {
   /**
    * Executive Donut Chart + Survey Coverage Progress Breakdown.
    */
-  renderDonutAndCoverage(container, recce, baseline, completion) {
+  renderDonutAndCoverage(container, recce, baseline, completion, rehab = 0) {
     if (!container) return;
-    const total = recce + baseline;
+    const total = recce + baseline + rehab;
     const r = 58;
     const c = 2 * Math.PI * r;
     const recceLen = total > 0 ? (recce / total) * c : 0;
     const baseLen = total > 0 ? (baseline / total) * c : 0;
+    const rehabLen = total > 0 ? (rehab / total) * c : 0;
     const reccePct = total > 0 ? ((recce / total) * 100).toFixed(1) : '0.0';
     const basePct = total > 0 ? ((baseline / total) * 100).toFixed(1) : '0.0';
+    const rehabPct = total > 0 ? ((rehab / total) * 100).toFixed(1) : '0.0';
 
     const comp = completion || {
       totalBoreholes: 0,
       boreholesRecce: 0,
       boreholesBaseline: 0,
+      boreholesRehab: 0,
       boreholesBoth: 0,
       reccePct: 0,
       baselinePct: 0,
+      rehabPct: 0,
       bothPct: 0,
     };
 
@@ -296,9 +321,15 @@ window.Charts = {
                 <stop offset="0%" stop-color="${this.COLORS.baselineLight}" />
                 <stop offset="100%" stop-color="${this.COLORS.baseline}" />
               </linearGradient>
+              <linearGradient id="dn-rehab" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="${this.COLORS.rehabLight}" />
+                <stop offset="100%" stop-color="${this.COLORS.rehab}" />
+              </linearGradient>
             </defs>
             <circle cx="78" cy="78" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="15" />
             ${total > 0 ? `
+              <circle cx="78" cy="78" r="${r}" fill="none" stroke="url(#dn-rehab)" stroke-width="15"
+                stroke-dasharray="${rehabLen} ${c}" stroke-dashoffset="${-(recceLen + baseLen)}" transform="rotate(-90 78 78)" />
               <circle cx="78" cy="78" r="${r}" fill="none" stroke="url(#dn-base)" stroke-width="15"
                 stroke-dasharray="${baseLen} ${c}" stroke-dashoffset="${-recceLen}" transform="rotate(-90 78 78)" />
               <circle cx="78" cy="78" r="${r}" fill="none" stroke="url(#dn-recce)" stroke-width="15"
@@ -320,6 +351,10 @@ window.Charts = {
             <span class="donut-row-label"><span class="legend-swatch" style="background:${this.COLORS.baseline};border-radius:999px;"></span>Baseline</span>
             <span class="donut-row-val">${baseline}<span class="donut-row-pct">${basePct}%</span></span>
           </div>
+          <div class="donut-row">
+            <span class="donut-row-label"><span class="legend-swatch" style="background:${this.COLORS.rehab};border-radius:999px;"></span>Rehab</span>
+            <span class="donut-row-val">${rehab}<span class="donut-row-pct">${rehabPct}%</span></span>
+          </div>
         </div>
 
         <div class="funnel-divider"></div>
@@ -327,7 +362,8 @@ window.Charts = {
         <div class="funnel-list">
           ${this._funnelRow('Recce Covered', comp.boreholesRecce, comp.totalBoreholes, comp.reccePct, 'recce')}
           ${this._funnelRow('Baseline Covered', comp.boreholesBaseline, comp.totalBoreholes, comp.baselinePct, 'baseline')}
-          ${this._funnelRow('Both Completed', comp.boreholesBoth, comp.totalBoreholes, comp.bothPct, 'success')}
+          ${this._funnelRow('Rehab Covered', comp.boreholesRehab || 0, comp.totalBoreholes, comp.rehabPct || 0, 'rehab')}
+          ${this._funnelRow('Recce + Baseline', comp.boreholesBoth, comp.totalBoreholes, comp.bothPct, 'success')}
         </div>
       </div>`;
   },
@@ -492,11 +528,12 @@ window.Charts = {
                 <span class="rank-label" title="${this.escapeHtml(s.name)}"><strong>#${idx + 1}</strong> ${this.escapeHtml(s.name)}</span>
                 <span class="rank-val">${s.total}<em>${share}%</em></span>
               </div>
-              <div class="bar-track" title="Recce: ${s.recce}, Baseline: ${s.baseline}">
+              <div class="bar-track" title="Recce: ${s.recce}, Baseline: ${s.baseline}, Rehab: ${s.rehab || 0}">
                 <div class="bar-fill flat" style="width:${(s.recce / maxVal) * 100}%;"></div>
                 <div class="bar-fill baseline flat" style="width:${(s.baseline / maxVal) * 100}%;"></div>
+                <div class="bar-fill rehab flat" style="width:${((s.rehab || 0) / maxVal) * 100}%;"></div>
               </div>
-              <div class="leader-sub">Recce ${s.recce} · Baseline ${s.baseline}</div>
+              <div class="leader-sub">Recce ${s.recce} · Baseline ${s.baseline} · Rehab ${s.rehab || 0}</div>
             </div>
           </div>`;
         })
@@ -504,6 +541,7 @@ window.Charts = {
       `<div class="chart-legend" style="margin-top:12px;">
         <span class="chart-legend-item"><span class="legend-swatch" style="background:${this.COLORS.recce};"></span>Recce</span>
         <span class="chart-legend-item"><span class="legend-swatch" style="background:${this.COLORS.baseline};"></span>Baseline</span>
+        <span class="chart-legend-item"><span class="legend-swatch" style="background:${this.COLORS.rehab};"></span>Rehab</span>
       </div>`;
   },
 

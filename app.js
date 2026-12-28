@@ -718,11 +718,11 @@ function syncSurveyCouncilDropdown() {
 
 // ----- Navigation -----
 const SECTION_META = {
-  overview: ['Overview', 'Real-time summary of Recce & Baseline field surveys across Tanzania.', 'Overview'],
+  overview: ['Overview', 'Real-time summary of Recce, Baseline & Rehab field surveys across Tanzania.', 'Overview'],
   surveys: ['Survey Management', '', 'Surveys'],
   boreholes: ['Boreholes & GIS Map', 'Interactive spatial map and master dataset used for 500m GPS validation.', 'Boreholes & Map'],
   team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
-  'form-builder': ['Form Builder', 'Manage versioned Recce and Baseline schemas with conditional logic.', 'Form Builder'],
+  'form-builder': ['Form Builder', 'Manage versioned Recce, Baseline, and Rehab schemas with conditional logic.', 'Form Builder'],
   admin: ['Sync & OneDrive', 'Configure Survey ID rules, resolve conflicts, and monitor sync activity.', 'Sync & OneDrive'],
   admins: ['Admin Control', 'Create and manage dashboard administrator accounts and access status.', 'Admin Control'],
   notifications: ['Send Mobile Notification', 'Broadcast a notification to mobile field apps or selected users.', 'Notifications'],
@@ -790,6 +790,7 @@ function renderOverviewActivityBlock(data) {
   const total = data.summary.totalSurveys || 0;
   const recce = data.summary.totalRecce || 0;
   const base = data.summary.totalBaseline || 0;
+  const rehab = data.summary.totalRehab || 0;
   const days = Math.max(1, daily.length);
   const dailyAvg = (total / days).toFixed(1);
   const peakDay = daily.reduce((best, cur) => (cur.total > (best?.total || 0) ? cur : best), null);
@@ -801,6 +802,7 @@ function renderOverviewActivityBlock(data) {
       <div class="ov-stat-item"><span>Period Total</span><strong>${total}</strong></div>
       <div class="ov-stat-item"><span class="dot-recce">Recce</span><strong>${recce}</strong></div>
       <div class="ov-stat-item"><span class="dot-base">Baseline</span><strong>${base}</strong></div>
+      <div class="ov-stat-item"><span class="dot-rehab">Rehab</span><strong>${rehab}</strong></div>
       <div class="ov-stat-item"><span>Daily Avg</span><strong>${dailyAvg}</strong></div>
       <div class="ov-stat-item"><span>Peak Day</span><strong>${esc(peakLabel)}</strong></div>`;
   }
@@ -863,8 +865,10 @@ function renderOverviewData(data) {
     totalSurveys: 0,
     totalRecce: 0,
     totalBaseline: 0,
+    totalRehab: 0,
     todayRecce: 0,
     todayBaseline: 0,
+    todayRehab: 0,
     activeSurveyors: 0,
     pendingSync: 0,
     failedSync: 0,
@@ -890,11 +894,13 @@ function renderOverviewData(data) {
 
   const daily = data.dailyActivity || [];
   const totalSeries = daily.map((d) => d.total);
-  const recceSeries = daily.map((d) => d.recce);
-  const baseSeries = daily.map((d) => d.baseline);
-  const todayTotal = (s.todayRecce || 0) + (s.todayBaseline || 0);
+  const recceSeries = daily.map((d) => d.recce || 0);
+  const baseSeries = daily.map((d) => d.baseline || 0);
+  const rehabSeries = daily.map((d) => d.rehab || 0);
+  const todayTotal = (s.todayRecce || 0) + (s.todayBaseline || 0) + (s.todayRehab || 0);
   const recceShare = s.totalSurveys ? ((s.totalRecce / s.totalSurveys) * 100).toFixed(0) : '0';
   const baseShare = s.totalSurveys ? ((s.totalBaseline / s.totalSurveys) * 100).toFixed(0) : '0';
+  const rehabShare = s.totalSurveys ? (((s.totalRehab || 0) / s.totalSurveys) * 100).toFixed(0) : '0';
 
   const cards = [
     {
@@ -920,6 +926,14 @@ function renderOverviewData(data) {
       sub: `${baseShare}% share · ${s.todayBaseline} today`,
       spark: window.Charts.sparklineSvg(baseSeries, '#2563eb', 'bas'),
       icon: '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/>',
+    },
+    {
+      label: 'Rehab Surveys',
+      val: s.totalRehab || 0,
+      tone: 'rehab',
+      sub: `${rehabShare}% share · ${s.todayRehab || 0} today`,
+      spark: window.Charts.sparklineSvg(rehabSeries, '#7c3aed', 'reh'),
+      icon: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
     },
     {
       label: 'Registered Boreholes',
@@ -981,7 +995,8 @@ function renderOverviewData(data) {
     document.getElementById('chart-donut'),
     s.totalRecce,
     s.totalBaseline,
-    data.completion
+    data.completion,
+    s.totalRehab || 0
   );
   window.Charts.renderSyncHealth(document.getElementById('chart-sync-health'), syncH);
   window.Charts.renderGpsQuality(document.getElementById('chart-gps-quality'), data.gpsQuality);
@@ -1064,6 +1079,7 @@ function approvalStatusPill(status) {
 
 function surveyTypePill(type) {
   if (type === 'BASELINE') return '<span class="pill pill-type-baseline">BASELINE</span>';
+  if (type === 'REHAB') return '<span class="pill pill-type-rehab">REHAB</span>';
   return '<span class="pill pill-type-recce">RECCE</span>';
 }
 
@@ -1304,6 +1320,12 @@ const SECTION_DESCRIPTIONS = {
   bl_sec_4: 'Water boiling habits, stove type, fuel usage, and daily fuel expenditure.',
   bl_sec_5: 'Waterborne health impacts, attached photos, and beneficiary consent.',
   bl_sec_6: 'Community representative feedback, water committee, and project agreement.',
+  rh_sec_1: 'Existing borehole identity, location, GPS, contractor, and technician details.',
+  rh_sec_2: 'Operational status, faults, water quality, flow test, and photos before rehabilitation.',
+  rh_sec_3: 'Parts repaired/replaced, civil works, duration, site safety, and during-work photos.',
+  rh_sec_4: 'Post-rehab water quality, flow test, leakage check, functionality, and after photos.',
+  rh_sec_5: 'Official community handover, representative, training, and water committee details.',
+  rh_sec_6: 'OYU plate ID, demographics, compliance agreement, and verified signatures.',
 };
 
 function getSurveyFieldSchema(s) {
@@ -1317,7 +1339,11 @@ async function loadFormSchemaForSurvey(s) {
   const type = String(s.surveyType || 'RECCE').toUpperCase();
   if (state.cachedForms[type]?.length) return state.cachedForms[type];
 
-  const staticPath = type === 'BASELINE' ? 'data/forms/baseline_v2.json?v=20261228v3' : 'data/forms/recce_v2.json?v=20261228v5';
+  const staticPath = type === 'BASELINE'
+    ? 'data/forms/baseline_v2.json?v=20261228v3'
+    : type === 'REHAB'
+      ? 'data/forms/rehab_v1.json?v=20261228v1'
+      : 'data/forms/recce_v2.json?v=20261228v5';
   try {
     const r = await fetch(staticPath, { cache: 'default' });
     if (r.ok) {
@@ -1458,7 +1484,8 @@ function buildSurveySections(s, schema) {
       const isOpenMatch = (lowId.includes('q15') || lowId.includes('open')) && (hint.includes('q15') || hint.includes('open'));
       const isStoveMatch = (lowId.includes('q58') || lowId.includes('stove')) && (hint.includes('q58') || hint.includes('stove'));
       const isBenMatch = (lowId.includes('q59') || lowId.includes('beneficiary')) && (hint.includes('q59') || hint.includes('beneficiary'));
-      if (isFrontMatch || isBackMatch || isOpenMatch || isStoveMatch || isBenMatch) {
+      const isExactFieldMatch = lowId && hint.includes(lowId);
+      if (isFrontMatch || isBackMatch || isOpenMatch || isStoveMatch || isBenMatch || isExactFieldMatch) {
         matched.push(u);
         usedPhotoUrls.add(u);
       }
@@ -1488,7 +1515,7 @@ function buildSurveySections(s, schema) {
     const flush = () => {
       if (!current || !current.fields.length) return;
       const recordedCount = current.fields.filter((f) =>
-        f.type === 'photo' ? (f.photoUrls && f.photoUrls.length > 0) : hasRecordedValue(f.value)
+        (f.type === 'photo' || f.type === 'signature') ? (f.photoUrls && f.photoUrls.length > 0) : hasRecordedValue(f.value)
       ).length;
       if (current.visible || recordedCount > 0) {
         sections.push({
@@ -1525,7 +1552,7 @@ function buildSurveySections(s, schema) {
         };
       }
       usedKeys.add(f.id);
-      const isPhoto = f.type === 'photo';
+      const isPhoto = f.type === 'photo' || f.type === 'signature';
       const photoUrls = isPhoto ? claimMatchingPhotos(f.id) : [];
       const val = isPhoto ? photoUrls.join('\n') : answers[f.id];
       const fieldVisible = isFormFieldVisible(f, answers);
@@ -1637,7 +1664,7 @@ function openRemarksSurveyModal(s) {
 }
 
 function downloadSurveyPdf(s, sections, totalRecorded, score) {
-  const typeLabel = s.surveyType === 'BASELINE' ? 'Household Baseline' : 'Borehole Recce';
+  const typeLabel = s.surveyType === 'BASELINE' ? 'Household Baseline' : s.surveyType === 'REHAB' ? 'Borehole Rehabilitation' : 'Borehole Recce';
   const apStatus = String(s.approvalStatus || 'pending').toLowerCase();
   const statusLabel = apStatus === 'approved' ? 'Approved' : apStatus === 'rejected' ? 'Rejected' : 'Submitted';
   const photoHtml = (s.photos || []).length
@@ -1651,7 +1678,7 @@ function downloadSurveyPdf(s, sections, totalRecorded, score) {
       <h3>${idx + 1}. ${esc(sec.title)} <span>(${sec.recordedCount} of ${sec.totalCount})</span></h3>
       <table><tbody>
         ${sec.fields.map((f) => {
-          if (f.type === 'photo' && f.photoUrls?.length) {
+          if ((f.type === 'photo' || f.type === 'signature') && f.photoUrls?.length) {
             const imgs = f.photoUrls.map((raw) => `<img src="${esc(getPhotoDisplayUrls(raw).primary)}" style="max-width:240px;max-height:170px;border-radius:6px;border:1px solid #cbd5e1;margin:2px 6px 2px 0;" />`).join('');
             return `<tr><th>${esc(f.label)}</th><td>${imgs}</td></tr>`;
           }
@@ -1746,8 +1773,8 @@ function renderSurveyDetailPage(s, schema) {
 
   const apStatus = String(s.approvalStatus || 'pending').toLowerCase();
   const statusLabel = apStatus === 'approved' ? 'Approved' : apStatus === 'rejected' ? 'Rejected' : 'Submitted';
-  const typeLabel = s.surveyType === 'BASELINE' ? 'Household Baseline' : 'Borehole Recce';
-  const pdfBtnLabel = s.surveyType === 'BASELINE' ? 'Download Baseline PDF' : 'Download Recce PDF';
+  const typeLabel = s.surveyType === 'BASELINE' ? 'Household Baseline' : s.surveyType === 'REHAB' ? 'Borehole Rehabilitation' : 'Borehole Recce';
+  const pdfBtnLabel = s.surveyType === 'BASELINE' ? 'Download Baseline PDF' : s.surveyType === 'REHAB' ? 'Download Rehab PDF' : 'Download Recce PDF';
 
   const sections = buildSurveySections(s, schema);
   const totalRecorded = sections.reduce((sum, sec) => sum + sec.recordedCount, 0);
@@ -1785,12 +1812,14 @@ function renderSurveyDetailPage(s, schema) {
           let valHtml = '';
           let isEmpty = false;
 
-          if (f.type === 'photo') {
+          if (f.type === 'photo' || f.type === 'signature') {
             if (f.photoUrls && f.photoUrls.length > 0) {
               valHtml = `<div class="sd-inline-photos">${f.photoUrls.map((u) => renderInlinePhotoHtml(u, f.label)).join('')}</div>`;
             } else {
               isEmpty = true;
-              valHtml = `No photo attached <button type="button" class="sd-map-link" data-sd-sync-photos="1" style="background:none;border:0;padding:0;margin-left:8px;cursor:pointer;font:inherit;font-size:0.8rem;font-weight:600;">Sync from Drive</button>`;
+              valHtml = f.type === 'signature'
+                ? 'No signature attached'
+                : `No photo attached <button type="button" class="sd-map-link" data-sd-sync-photos="1" style="background:none;border:0;padding:0;margin-left:8px;cursor:pointer;font:inherit;font-size:0.8rem;font-weight:600;">Sync from Drive</button>`;
             }
           } else if (f.id === 'q7_gps_location' || String(f.label).toLowerCase().includes('gps location')) {
             const lat = Number(s.latitude || 0);
@@ -1855,7 +1884,7 @@ function renderSurveyDetailPage(s, schema) {
   const inlineDisplayedUrls = new Set();
   visibleSections.forEach((sec) => {
     sec.fields.forEach((f) => {
-      if (f.type === 'photo' && Array.isArray(f.photoUrls)) {
+      if ((f.type === 'photo' || f.type === 'signature') && Array.isArray(f.photoUrls)) {
         f.photoUrls.forEach((u) => inlineDisplayedUrls.add(u));
       }
     });
@@ -2245,7 +2274,7 @@ async function openEditSurveyModal(s, reopenDetail = false) {
       if (f.type === 'section') {
         flushSection();
         curTitle = f.label || 'Section';
-      } else if (f.type === 'photo') {
+      } else if (f.type === 'photo' || f.type === 'signature') {
         usedKeys.add(f.id);
       } else {
         curFields.push(renderFieldInput(f));
@@ -2515,9 +2544,10 @@ async function openDownloadExportModal(defaultFormat = 'csv') {
       <label class="field">
         <span>Survey Type</span>
         <select id="exp-type">
-          <option value="" ${preType === '' ? 'selected' : ''}>All Types (Recce &amp; Baseline)</option>
+          <option value="" ${preType === '' ? 'selected' : ''}>All Types (Recce, Baseline &amp; Rehab)</option>
           <option value="RECCE" ${preType === 'RECCE' ? 'selected' : ''}>Recce</option>
           <option value="BASELINE" ${preType === 'BASELINE' ? 'selected' : ''}>Baseline</option>
+          <option value="REHAB" ${preType === 'REHAB' ? 'selected' : ''}>Rehab</option>
         </select>
       </label>
       <label class="field">
@@ -2639,7 +2669,7 @@ async function loadFormBuilder() {
 }
 
 function renderBuilderFields() {
-  const types = ['section', 'readonly', 'text', 'textarea', 'number', 'date', 'dropdown', 'multiselect', 'photo', 'consent'];
+  const types = ['section', 'readonly', 'text', 'textarea', 'number', 'date', 'dropdown', 'multiselect', 'photo', 'signature', 'consent'];
   const container = document.getElementById('builder-fields-list');
   container.innerHTML = state.builderFields
     .map((f, idx) => {
@@ -3016,7 +3046,8 @@ function moduleChipClass(name) {
   const n = String(name || '').toLowerCase();
   if (n.includes('recce')) return 'recce';
   if (n.includes('baseline')) return 'baseline';
-  if (n.includes('borehole') || n.includes('rehab')) return 'new-bh';
+  if (n.includes('rehab')) return 'rehab';
+  if (n.includes('borehole')) return 'new-bh';
   return '';
 }
 
@@ -3497,7 +3528,7 @@ function openTeamMemberModal(existing = null) {
       <div class="field">
         <span>Allowed Modules</span>
         <div class="checkbox-row">
-          ${['All Modules', 'Recce', 'Baseline', 'New Borehole'].map((mod) => `
+          ${['All Modules', 'Recce', 'Baseline', 'Rehab', 'New Borehole'].map((mod) => `
             <label class="checkbox-pill">
               <input type="checkbox" name="tm-mod" value="${mod}" ${currentMods.has(mod) ? 'checked' : ''} />
               ${mod}

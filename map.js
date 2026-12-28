@@ -123,7 +123,8 @@ window.GisMap = (() => {
   }
 
   function createSurveyPinIcon(surveyType) {
-    const color = surveyType === 'BASELINE' ? '#2563eb' : '#0f766e';
+    const t = String(surveyType || '').toUpperCase();
+    const color = t === 'BASELINE' ? '#2563eb' : t === 'REHAB' ? '#7c3aed' : '#0f766e';
     return L.divIcon({
       className: 'gis-marker-wrap',
       html: `<span class="gis-survey-pin" style="background:${color};"></span>`,
@@ -202,7 +203,8 @@ window.GisMap = (() => {
   function buildSurveyPopupHtml(s) {
     const lat = Number(s.latitude).toFixed(5);
     const lon = Number(s.longitude).toFixed(5);
-    const isBase = s.surveyType === 'BASELINE';
+    const sType = String(s.surveyType || 'RECCE').toUpperCase();
+    const pillCls = sType === 'BASELINE' ? 'pill-baseline' : sType === 'REHAB' ? 'pill-rehab' : 'pill-info';
     const photoHtml = buildPopupPhotoHtml(s.photos || [], s.boreholeId || s.surveyId);
     return `
       <div class="gis-popup">
@@ -211,7 +213,7 @@ window.GisMap = (() => {
             <div class="gis-popup-id">${esc(s.surveyId)}</div>
             <div class="gis-popup-name">${esc(s.boreholeId || '')} ${s.boreholeName ? '· ' + esc(s.boreholeName) : ''}</div>
           </div>
-          <span class="pill ${isBase ? 'pill-baseline' : 'pill-info'}">${esc(s.surveyType)}</span>
+          <span class="pill ${pillCls}">${esc(sType)}</span>
         </div>
         ${photoHtml}
         <div class="gis-popup-grid">
