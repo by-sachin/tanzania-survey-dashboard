@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261229h" />
+  <link rel="stylesheet" href="styles.css?v=20261229i" />
 </head>
 <body>
   <!-- Login View -->
@@ -425,15 +425,6 @@
         <div class="hm-stats-grid">
           <div class="hm-stat-card tone-teal hm-reveal" style="--d:60ms;">
             <div class="hm-stat-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-            </div>
-            <div class="hm-stat-val" id="hm-stat-surveys">0</div>
-            <div class="hm-stat-lbl">Total Surveys Synced</div>
-            <div class="hm-stat-sub" id="hm-stat-surveys-sub">Loading live breakdown...</div>
-          </div>
-
-          <div class="hm-stat-card tone-blue hm-reveal" style="--d:120ms;">
-            <div class="hm-stat-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
             </div>
             <div class="hm-stat-val" id="hm-stat-boreholes">0</div>
@@ -441,12 +432,21 @@
             <div class="hm-stat-sub" id="hm-stat-boreholes-sub">Mapped across Tanzania</div>
           </div>
 
+          <div class="hm-stat-card tone-blue hm-reveal" style="--d:120ms;">
+            <div class="hm-stat-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <div class="hm-stat-val" id="hm-stat-baseline">0</div>
+            <div class="hm-stat-lbl">Baseline Survey</div>
+            <div class="hm-stat-sub" id="hm-stat-baseline-sub">Loading live breakdown...</div>
+          </div>
+
           <div class="hm-stat-card tone-purple hm-reveal" style="--d:180ms;">
             <div class="hm-stat-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
             </div>
             <div class="hm-stat-val" id="hm-stat-rehab">0</div>
-            <div class="hm-stat-lbl">Rehab Surveys</div>
+            <div class="hm-stat-lbl">Rehabilitation Completed</div>
             <div class="hm-stat-sub" id="hm-stat-rehab-sub">6-stage lifecycle records</div>
           </div>
 
@@ -1681,6 +1681,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261229h"></script>
+  <script defer src="app.js?v=20261229i"></script>
 </body>
 </html>

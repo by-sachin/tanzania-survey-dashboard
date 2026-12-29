@@ -926,15 +926,15 @@ function renderHomeData(data, publicStats) {
   hmAnimateNumber(document.getElementById('hm-hero-boreholes'), boreholes);
   hmAnimateNumber(document.getElementById('hm-hero-rehab'), rehab);
 
-  hmAnimateNumber(document.getElementById('hm-stat-surveys'), total);
   hmAnimateNumber(document.getElementById('hm-stat-boreholes'), boreholes);
+  hmAnimateNumber(document.getElementById('hm-stat-baseline'), baseline);
   hmAnimateNumber(document.getElementById('hm-stat-rehab'), rehab);
   hmAnimateNumber(document.getElementById('hm-stat-households'), households);
 
-  const subS = document.getElementById('hm-stat-surveys-sub');
-  if (subS) subS.textContent = `${recce} Recce · ${baseline} Baseline · ${rehab} Rehab`;
   const subB = document.getElementById('hm-stat-boreholes-sub');
   if (subB) subB.textContent = boreholes ? `${bh.active || 0} active · ${bh.needsRepair || 0} need repair` : 'Ready for registration';
+  const subBs = document.getElementById('hm-stat-baseline-sub');
+  if (subBs) subBs.textContent = baseline ? `${baseline} baseline record${baseline === 1 ? '' : 's'} submitted` : 'Baseline assessments pending';
   const subR = document.getElementById('hm-stat-rehab-sub');
   if (subR) subR.textContent = rehab ? `${rehab} rehab record${rehab === 1 ? '' : 's'} submitted` : '6-stage lifecycle ready';
   const subH = document.getElementById('hm-stat-households-sub');
