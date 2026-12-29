@@ -2873,7 +2873,6 @@ async function openEditSurveyModal(s, reopenDetail = false) {
   // Working editable copy (restores draft automatically if saved earlier)
   const workingAnswers = { ...(s.answers || {}), ...(savedDraft?.answers || {}) };
   const workingMeta = {
-    customBoreholeId: savedDraft?.customBoreholeId ?? (s.answers?.borehole_code || s.boreholeId || ''),
     boreholeName: savedDraft?.boreholeName ?? (s.boreholeName || ''),
     province: savedDraft?.province ?? (s.province || ''),
     district: savedDraft?.district ?? (s.district || ''),
@@ -3055,8 +3054,6 @@ async function openEditSurveyModal(s, reopenDetail = false) {
     </div>`;
 
   const captureLiveInputs = () => {
-    const customIn = document.getElementById('sve-custom-bh-id');
-    if (customIn) workingMeta.customBoreholeId = customIn.value;
     host.querySelectorAll('[data-sve-meta]').forEach((el) => {
       workingMeta[el.dataset.sveMeta] = el.value;
     });
@@ -3122,14 +3119,6 @@ async function openEditSurveyModal(s, reopenDetail = false) {
             </div>
             <div class="sve-ctx-val mono">${esc(s.boreholeId || s.surveyId)}</div>
             <div class="sve-ctx-foot">System generated &amp; immutable</div>
-          </div>
-          <div class="sve-ctx-box is-editable">
-            <div class="sve-ctx-head">
-              <span>Custom Borehole ID</span>
-              <span class="sve-edit-tag">Editable</span>
-            </div>
-            <input type="text" id="sve-custom-bh-id" class="sve-ctx-input" value="${esc(workingMeta.customBoreholeId)}" placeholder="Optional custom ID" />
-            <div class="sve-ctx-foot">Custom / legacy identifier</div>
           </div>
           <div class="sve-ctx-box">
             <div class="sve-ctx-head"><span>Submitted By</span></div>
@@ -3230,9 +3219,6 @@ async function openEditSurveyModal(s, reopenDetail = false) {
       if (saveBtn) {
         saveBtn.disabled = true;
         saveBtn.textContent = 'Saving...';
-      }
-      if (workingMeta.customBoreholeId !== '') {
-        workingAnswers.borehole_code = workingMeta.customBoreholeId.trim();
       }
       const payload = {
         boreholeName: String(workingMeta.boreholeName || '').trim(),
