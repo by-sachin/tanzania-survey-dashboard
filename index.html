@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261230f" />
+  <link rel="stylesheet" href="styles.css?v=20261230g" />
 </head>
 <body>
   <!-- Login View -->
@@ -1178,6 +1178,11 @@
               <tbody></tbody>
             </table>
           </div>
+          <div id="surveys-pagination" class="srv-pagination hidden">
+            <button type="button" id="srv-prev-btn" class="btn btn-outline btn-sm">← Prev</button>
+            <button type="button" id="srv-next-btn" class="btn btn-primary btn-sm">Next →</button>
+            <span id="srv-page-count" class="srv-page-count">Showing 1–20 of 0 surveys</span>
+          </div>
         </div>
       </section>
 
@@ -1923,6 +1928,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261230f"></script>
+  <script defer src="app.js?v=20261230g"></script>
 </body>
 </html>

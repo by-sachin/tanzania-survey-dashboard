@@ -6554,3 +6554,24 @@ textarea:focus {
   color: #334155;
   cursor: not-allowed;
 }
+
+/* ----- Surveys 20-Per-Page Pagination ----- */
+.srv-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.srv-page-count {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+  margin-left: 4px;
+}
+.srv-pagination button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

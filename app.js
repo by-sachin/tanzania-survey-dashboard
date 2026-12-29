@@ -1868,14 +1868,66 @@ async function loadSurveys() {
   state.surveys = rows;
   document.getElementById('surveys-count').textContent = `${rows.length} survey${rows.length === 1 ? '' : 's'}`;
 
+  const filterKey = `${qs.toString()}|${document.getElementById('srv-search')?.value || ''}`;
+  if (state.srvFilterKey !== filterKey) {
+    state.srvFilterKey = filterKey;
+    state.srvPage = 1;
+  }
+  renderSurveysPage();
+}
+
+const SURVEYS_PAGE_SIZE = 20;
+
+function bindSurveysPagination() {
+  if (bindSurveysPagination._bound) return;
+  bindSurveysPagination._bound = true;
+  document.getElementById('srv-prev-btn')?.addEventListener('click', () => {
+    if ((state.srvPage || 1) <= 1) return;
+    state.srvPage = (state.srvPage || 1) - 1;
+    renderSurveysPage();
+    document.getElementById('surveys-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.getElementById('srv-next-btn')?.addEventListener('click', () => {
+    const totalPages = Math.max(1, Math.ceil((state.surveys || []).length / SURVEYS_PAGE_SIZE));
+    if ((state.srvPage || 1) >= totalPages) return;
+    state.srvPage = (state.srvPage || 1) + 1;
+    renderSurveysPage();
+    document.getElementById('surveys-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+function renderSurveysPage() {
+  bindSurveysPagination();
+  const rows = state.surveys || [];
   const tbody = document.querySelector('#surveys-table tbody');
+  const pagBar = document.getElementById('surveys-pagination');
+  const prevBtn = document.getElementById('srv-prev-btn');
+  const nextBtn = document.getElementById('srv-next-btn');
+  const countEl = document.getElementById('srv-page-count');
+  if (!tbody) return;
+
   if (!rows.length) {
     tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:36px;">No surveys match the current filters.</td></tr>';
+    pagBar?.classList.add('hidden');
     return;
   }
 
-  tbody.innerHTML = rows
-    .map((s, i) => {
+  const totalPages = Math.max(1, Math.ceil(rows.length / SURVEYS_PAGE_SIZE));
+  state.srvPage = Math.min(Math.max(1, state.srvPage || 1), totalPages);
+  const startIdx = (state.srvPage - 1) * SURVEYS_PAGE_SIZE;
+  const pageRows = rows.slice(startIdx, startIdx + SURVEYS_PAGE_SIZE);
+  const endIdx = startIdx + pageRows.length;
+
+  pagBar?.classList.remove('hidden');
+  if (prevBtn) prevBtn.disabled = state.srvPage <= 1;
+  if (nextBtn) nextBtn.disabled = state.srvPage >= totalPages;
+  if (countEl) {
+    countEl.textContent = `${startIdx + 1}–${endIdx} of ${rows.length} survey${rows.length === 1 ? '' : 's'} (Page ${state.srvPage} / ${totalPages})`;
+  }
+
+  tbody.innerHTML = pageRows
+    .map((s, localIdx) => {
+      const i = startIdx + localIdx;
       const scoreVal = s.answers?.score ?? s.answers?.total_score ?? '';
       const apStatus = String(s.approvalStatus || 'pending').toLowerCase();
       const syncHint = s.syncStatus && s.syncStatus !== 'synced'
