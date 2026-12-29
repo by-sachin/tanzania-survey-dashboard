@@ -4822,7 +4822,8 @@ async function openMemberLocationsModal(member) {
       </div>
 
       <div class="member-loc-divider"></div>
-      <div class="modal-section-title" style="margin-top:0;">Add New Location for ${esc(member.fullName)}</div>
+      <div class="modal-section-title" style="margin-top:0;">Assign Local Municipality for ${esc(member.fullName)}</div>
+      <p class="muted small" style="margin:0 0 10px;">Field users can only view, select, and submit Recce &amp; Baseline surveys for boreholes inside their assigned Local Municipalities.</p>
       <form id="mloc-form">
         <div class="grid-2" style="gap:10px;">
           <label class="field"><span>Region *</span>
@@ -4835,7 +4836,7 @@ async function openMemberLocationsModal(member) {
           </label>
         </div>
         <div class="grid-2" style="gap:10px;">
-          <label class="field"><span>Local Council</span>
+          <label class="field"><span>Local Municipality *</span>
             <select id="mloc-council"><option value="">All Councils</option></select>
           </label>
           <label class="field"><span>Ward (Optional)</span>
@@ -4858,13 +4859,28 @@ async function openMemberLocationsModal(member) {
         </label>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
           <button type="button" class="btn btn-ghost btn-sm" data-close-modal="quick-modal">Close</button>
-          <button type="submit" class="btn btn-primary btn-sm">Assign Location</button>
+          <button type="submit" class="btn btn-primary btn-sm">Assign Municipality</button>
         </div>
       </form>`;
 
     const regSel = document.getElementById('mloc-region');
     const distSel = document.getElementById('mloc-district');
     const councilSel = document.getElementById('mloc-council');
+    const bhSel = document.getElementById('mloc-borehole');
+
+    const syncBoreholes = () => {
+      if (!bhSel) return;
+      const reg = regSel.value.trim().toLowerCase();
+      const dist = distSel.value.trim().toLowerCase();
+      const muni = councilSel.value.trim().toLowerCase();
+      const matches = state.boreholes.filter((b) =>
+        (!reg || String(b.province || '').trim().toLowerCase() === reg) &&
+        (!dist || String(b.district || '').trim().toLowerCase() === dist) &&
+        (!muni || String(b.municipality || '').trim().toLowerCase() === muni)
+      );
+      bhSel.innerHTML = '<option value="">All matching boreholes</option>' +
+        matches.map((b) => `<option value="${esc(b.boreholeId)}">${esc(b.boreholeId)} — ${esc(b.name)}</option>`).join('');
+    };
 
     const syncCouncils = () => {
       const reg = regSel.value;
@@ -4876,6 +4892,7 @@ async function openMemberLocationsModal(member) {
       )].sort();
       councilSel.innerHTML = '<option value="">All Councils</option>' +
         councils.map((lc) => `<option value="${esc(lc)}">${esc(lc)}</option>`).join('');
+      syncBoreholes();
     };
 
     const syncDistricts = () => {
@@ -4890,6 +4907,7 @@ async function openMemberLocationsModal(member) {
 
     regSel.addEventListener('change', syncDistricts);
     distSel.addEventListener('change', syncCouncils);
+    councilSel.addEventListener('change', syncBoreholes);
     syncDistricts();
 
     document.getElementById('mloc-list').querySelectorAll('[data-mloc-toggle]').forEach((btn) => {
