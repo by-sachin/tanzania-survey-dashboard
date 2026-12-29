@@ -8,7 +8,7 @@
   {"id":"q38_household_members","label":"Q6. Number of Household Members","type":"number","required":true,"min":1,"max":100},
   {"id":"national_id","label":"Q7. National ID","type":"text","required":false},
   {"id":"national_id_image","label":"Q8. National ID Image","type":"photo","required":false,"minPhotos":0,"maxPhotos":1},
-  {"id":"country","label":"Q9. Country","type":"text","required":true,"defaultValue":"Tanzania"},
+  {"id":"country","label":"Q9. Country","type":"readonly","required":false,"defaultValue":"Tanzania"},
   {"id":"province","label":"Q10. Province","type":"readonly","required":false,"prefill":"province"},
   {"id":"district_municipality","label":"Q11. District Municipality","type":"readonly","required":false,"prefill":"district"},
   {"id":"local_municipality","label":"Q12. Local Municipality","type":"readonly","required":false,"prefill":"municipality"},
