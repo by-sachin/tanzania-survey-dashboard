@@ -6071,6 +6071,14 @@ function initAttendanceControls() {
     document.getElementById('att-history-card')?.classList.add('hidden');
   });
 
+  document.querySelectorAll('#att-route-mode-toggle .chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      _attState.routeMode = btn.dataset.attRm === 'chronological' ? 'chronological' : 'nearest';
+      document.querySelectorAll('#att-route-mode-toggle .chip').forEach((b) => b.classList.toggle('active', b === btn));
+      if (_attState.selectedDetail) renderAttendanceMapAndTimeline(_attState.selectedDetail);
+    });
+  });
+
   document.querySelectorAll('#att-basemap-toggle .chip').forEach((btn) => {
     btn.addEventListener('click', () => {
       _attState.basemap = btn.dataset.attBm === 'satellite' ? 'satellite' : 'street';
@@ -6136,17 +6144,85 @@ function applyAttendanceBasemap() {
   }
 }
 
-function makeAttPinIcon(color) {
+function makeAttPinIcon(color, label) {
+  const text = label ? String(label) : '';
   return window.L.divIcon({
     className: 'att-marker-pin',
-    html: `<span style="display:block;width:16px;height:16px;border-radius:999px;background:${color};border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></span>`,
-    iconSize: [16, 16],
-    iconAnchor: [8, 8],
-    popupAnchor: [0, -10],
+    html: `<span style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:${color};border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.38);color:${color === '#eab308' ? '#0f172a' : '#fff'};font-size:10.5px;font-weight:800;font-family:Inter,sans-serif;">${esc(text)}</span>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    popupAnchor: [0, -13],
   });
 }
 
-function renderAttendanceMapAndTimeline(detail) {
+function attHaversineMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const sa = Math.sin(dLat / 2);
+  const so = Math.sin(dLon / 2);
+  const h = sa * sa + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * so * so;
+  return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
+}
+
+function attOrderStopsNearest(stops) {
+  if (stops.length <= 2) return stops.slice();
+  const start = stops.find((s) => s.et === 'ATTENDANCE_STARTED') || stops[0];
+  const end = stops.slice().reverse().find((s) => s.et === 'ATTENDANCE_ENDED' && s !== start) || null;
+  const pool = stops.filter((s) => s !== start && s !== end);
+  const ordered = [start];
+  let cur = start;
+  while (pool.length) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      const d = attHaversineMeters(cur.lat, cur.lon, pool[i].lat, pool[i].lon);
+      if (d < bestDist) { bestDist = d; bestIdx = i; }
+    }
+    const next = pool.splice(bestIdx, 1)[0];
+    ordered.push(next);
+    cur = next;
+  }
+  if (end) ordered.push(end);
+  return ordered;
+}
+
+async function fetchOsrmLeg(from, to) {
+  if (!_attState.routeCache) _attState.routeCache = new Map();
+  const key = `${from.lat.toFixed(5)},${from.lon.toFixed(5)}->${to.lat.toFixed(5)},${to.lon.toFixed(5)}`;
+  if (_attState.routeCache.has(key)) return _attState.routeCache.get(key);
+
+  const directMeters = attHaversineMeters(from.lat, from.lon, to.lat, to.lon);
+  if (directMeters < 20) {
+    const res = { coords: [[from.lat, from.lon], [to.lat, to.lon]], distanceMeters: directMeters, durationSec: 0, direct: true };
+    _attState.routeCache.set(key, res);
+    return res;
+  }
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+    const resp = await fetch(url, { method: 'GET' });
+    if (resp.ok) {
+      const data = await resp.json();
+      const route = data?.routes?.[0];
+      if (route?.geometry?.coordinates?.length >= 2) {
+        const coords = route.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+        const res = {
+          coords,
+          distanceMeters: Number(route.distance || directMeters),
+          durationSec: Number(route.duration || 0),
+          direct: false,
+        };
+        _attState.routeCache.set(key, res);
+        return res;
+      }
+    }
+  } catch {}
+  const fallback = { coords: [[from.lat, from.lon], [to.lat, to.lon]], distanceMeters: directMeters, durationSec: 0, direct: true };
+  _attState.routeCache.set(key, fallback);
+  return fallback;
+}
+
+async function renderAttendanceMapAndTimeline(detail) {
   const att = detail?.attendance;
   const events = Array.isArray(detail?.events) ? detail.events : [];
   const rawTimeline = Array.isArray(detail?.timeline) ? detail.timeline : events.filter((e) => e.eventType !== 'GPS_POINT');
@@ -6160,14 +6236,17 @@ function renderAttendanceMapAndTimeline(detail) {
   const tlSub = document.getElementById('att-tl-sub');
   const tlCount = document.getElementById('att-tl-count');
   const tlHost = document.getElementById('att-timeline');
+  const legsPanel = document.getElementById('att-legs-panel');
 
   if (!att) {
     if (tlHost) tlHost.innerHTML = '<div class="muted small" style="padding:18px 0;text-align:center;">Select an attendance row to view timeline.</div>';
+    if (legsPanel) legsPanel.classList.add('hidden');
     return;
   }
 
-  if (mapTitle) mapTitle.textContent = `${att.memberName} — GPS Route (${att.attendanceDate})`;
-  if (mapSub) mapSub.textContent = `${attFmtTime(att.startTime)} → ${att.endTime ? attFmtTime(att.endTime) : 'Active'} · ${attFmtDist(att.summary?.totalDistanceMeters || att.totalDistanceMeters)} · ${att.summary?.locationsVisited || 0} unique locations`;
+  const routeMode = _attState.routeMode || 'nearest';
+  if (mapTitle) mapTitle.textContent = `${att.memberName} — ${routeMode === 'nearest' ? 'Nearest Road Path' : 'Visit Order Route'} (${att.attendanceDate})`;
+  if (mapSub) mapSub.textContent = `Calculating exact road route & leg distances…`;
   if (tlTitle) tlTitle.textContent = `Activity Timeline — ${att.memberName}`;
   if (tlSub) tlSub.textContent = `${att.attendanceDate} · ${events.filter((e) => e.eventType === 'GPS_POINT').length} background GPS trail points`;
   if (tlCount) tlCount.textContent = `${timeline.length} event${timeline.length === 1 ? '' : 's'}`;
@@ -6208,71 +6287,151 @@ function renderAttendanceMapAndTimeline(detail) {
   const map = ensureAttendanceMap();
   if (!map || !_attState.routeLayer) return;
   _attState.routeLayer.clearLayers();
+  const mySeq = (_attState.renderSeq = (_attState.renderSeq || 0) + 1);
 
-  const pathCoords = [];
   const validPt = (lat, lon) => Number.isFinite(Number(lat)) && Number.isFinite(Number(lon)) && (Math.abs(Number(lat)) > 0.0001 || Math.abs(Number(lon)) > 0.0001);
 
-  events.forEach((ev) => {
+  // Build clean stop list (Start, visited/survey stops, End / auto-ended last visit)
+  const rawStops = [];
+  timeline.forEach((ev) => {
     const lat = Number(ev.latitude);
     const lon = Number(ev.longitude);
     if (!validPt(lat, lon)) return;
-    pathCoords.push([lat, lon]);
     const et = String(ev.eventType || '').toUpperCase();
-    if (et === 'GPS_POINT') return;
-    if (et === 'LOCATION_VISITED' && surveyBhSet.has(ev.boreholeId)) return;
+    rawStops.push({
+      lat, lon, et,
+      ev,
+      label: ev.boreholeId || (et === 'ATTENDANCE_STARTED' ? 'Start' : et === 'ATTENDANCE_ENDED' ? 'End' : 'Visit'),
+    });
+  });
+  if (att.autoEnded && validPt(att.endLat, att.endLon) && !rawStops.some((s) => s.et === 'ATTENDANCE_ENDED')) {
+    rawStops.push({
+      lat: Number(att.endLat),
+      lon: Number(att.endLon),
+      et: 'ATTENDANCE_ENDED',
+      autoEnded: true,
+      label: att.autoEndedBoreholeId || 'Last Visit (Auto-Ended)',
+      ev: { attendanceDate: att.attendanceDate, eventTime: att.endTime, boreholeId: att.autoEndedBoreholeId || '' },
+    });
+  }
 
-    const color = et === 'ATTENDANCE_STARTED'
-      ? '#16a34a'
-      : et === 'SURVEY_SUBMITTED'
-        ? '#eab308'
-        : et === 'ATTENDANCE_ENDED'
-          ? '#dc2626'
-          : '#2563eb';
-    const title = et === 'ATTENDANCE_STARTED'
-      ? 'Attendance Started (Check-In)'
-      : et === 'ATTENDANCE_ENDED'
-        ? 'Attendance Ended (Check-Out)'
-        : et === 'SURVEY_SUBMITTED'
-          ? `${ev.surveyType || 'Survey'} Submitted`
-          : 'Visited Borehole / Location';
+  const orderedStops = routeMode === 'nearest' ? attOrderStopsNearest(rawStops) : rawStops;
+  let stopNum = 0;
+  const boundsPts = [];
+
+  orderedStops.forEach((s) => {
+    boundsPts.push([s.lat, s.lon]);
+    const isStart = s.et === 'ATTENDANCE_STARTED';
+    const isEnd = s.et === 'ATTENDANCE_ENDED';
+    const badge = isStart ? 'S' : isEnd ? 'E' : String(++stopNum);
+    s.badge = badge;
+    const color = isStart ? '#16a34a' : isEnd ? '#dc2626' : s.et === 'SURVEY_SUBMITTED' ? '#eab308' : '#2563eb';
+    const title = s.autoEnded
+      ? 'Last Location (Auto-Ended)'
+      : isStart
+        ? 'Day Started (Check-In)'
+        : isEnd
+          ? 'Work Ended (Check-Out)'
+          : s.et === 'SURVEY_SUBMITTED'
+            ? `${s.ev.surveyType || 'Survey'} Submitted`
+            : 'Visited Borehole / Location';
 
     const popupHtml = `
       <div style="min-width:210px;font-family:Inter,sans-serif;font-size:12px;line-height:1.45;">
-        <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">${esc(title)}</div>
+        <div style="font-weight:800;color:${isEnd ? '#b91c1c' : '#0f172a'};margin-bottom:4px;">[${esc(badge)}] ${esc(title)}</div>
         <div><strong>Member:</strong> ${esc(att.memberName)}</div>
-        <div><strong>Borehole ID:</strong> ${esc(ev.boreholeId || '—')}</div>
-        <div><strong>Date &amp; Time:</strong> ${esc(ev.attendanceDate)} · ${esc(attFmtTime(ev.eventTime))}</div>
-        <div><strong>GPS:</strong> <code>${lat.toFixed(5)}, ${lon.toFixed(5)}</code></div>
-        <div><strong>Survey Type:</strong> ${esc(ev.surveyType || '—')}</div>
-        <div><strong>Status:</strong> ${esc(ev.surveyStatus || (et === 'LOCATION_VISITED' ? 'Visited Only' : 'Recorded'))}</div>
+        <div><strong>Borehole ID:</strong> ${esc(s.ev.boreholeId || '—')}</div>
+        <div><strong>Date &amp; Time:</strong> ${esc(s.ev.attendanceDate || att.attendanceDate)} · ${esc(attFmtTime(s.ev.eventTime))}</div>
+        <div><strong>GPS:</strong> <code>${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}</code></div>
+        ${s.ev.surveyType ? `<div><strong>Survey Type:</strong> ${esc(s.ev.surveyType)}</div>` : ''}
+        ${s.autoEnded ? '<div style="margin-top:4px;color:#b45309;">Member forgot to press End Work — last visited borehole used.</div>' : ''}
       </div>`;
 
-    window.L.marker([lat, lon], { icon: makeAttPinIcon(color) })
+    window.L.marker([s.lat, s.lon], { icon: makeAttPinIcon(color, badge), zIndexOffset: isStart || isEnd ? 500 : 200 })
       .bindPopup(popupHtml)
       .addTo(_attState.routeLayer);
   });
 
-  if (att.autoEnded && validPt(att.endLat, att.endLon)) {
-    const popupHtml = `
-      <div style="min-width:210px;font-family:Inter,sans-serif;font-size:12px;line-height:1.45;">
-        <div style="font-weight:800;color:#b91c1c;margin-bottom:4px;">Last Location (Auto-Ended)</div>
-        <div><strong>Member:</strong> ${esc(att.memberName)}</div>
-        <div><strong>Borehole ID:</strong> ${esc(att.autoEndedBoreholeId || '—')}</div>
-        <div><strong>Date &amp; Time:</strong> ${esc(att.attendanceDate)} · ${esc(attFmtTime(att.endTime))}</div>
-        <div><strong>GPS:</strong> <code>${Number(att.endLat).toFixed(5)}, ${Number(att.endLon).toFixed(5)}</code></div>
-        <div style="margin-top:4px;color:#b45309;">Member forgot to press End Work — last visited borehole/location used.</div>
-      </div>`;
-    window.L.marker([Number(att.endLat), Number(att.endLon)], { icon: makeAttPinIcon('#dc2626') })
-      .bindPopup(popupHtml)
-      .addTo(_attState.routeLayer);
+  if (boundsPts.length) {
+    map.fitBounds(window.L.latLngBounds(boundsPts).pad(0.22), { maxZoom: 15 });
   }
 
-  if (pathCoords.length >= 2) {
-    window.L.polyline(pathCoords, { color: '#0f766e', weight: 3.5, opacity: 0.85, dashArray: '6 4' }).addTo(_attState.routeLayer);
+  // Fetch exact road route leg-by-leg via OSRM (with graceful direct fallback)
+  if (orderedStops.length < 2) {
+    if (mapSub) mapSub.textContent = `${attFmtTime(att.startTime)} → ${att.endTime ? attFmtTime(att.endTime) : 'Active'} · ${orderedStops.length} recorded point`;
+    if (legsPanel) legsPanel.classList.add('hidden');
+    return;
   }
-  if (pathCoords.length) {
-    const bounds = window.L.latLngBounds(pathCoords);
-    map.fitBounds(bounds.pad(0.22), { maxZoom: 15 });
+
+  const legResults = [];
+  let totalMeters = 0;
+  let totalDurationSec = 0;
+  let anyDirect = false;
+
+  for (let i = 1; i < orderedStops.length; i++) {
+    const from = orderedStops[i - 1];
+    const to = orderedStops[i];
+    const leg = await fetchOsrmLeg(from, to);
+    if (mySeq !== _attState.renderSeq) return; // stale async draw cancelled
+
+    totalMeters += leg.distanceMeters;
+    totalDurationSec += leg.durationSec;
+    if (leg.direct) anyDirect = true;
+    legResults.push({ from, to, ...leg });
+
+    // Casing + main polyline
+    if (!leg.direct) {
+      window.L.polyline(leg.coords, { color: '#ffffff', weight: 6.5, opacity: 0.9 }).addTo(_attState.routeLayer);
+      window.L.polyline(leg.coords, { color: '#0f766e', weight: 4, opacity: 0.95 }).addTo(_attState.routeLayer);
+    } else {
+      window.L.polyline(leg.coords, { color: '#64748b', weight: 2.8, opacity: 0.8, dashArray: '6 5' }).addTo(_attState.routeLayer);
+    }
+
+    leg.coords.forEach((pt) => boundsPts.push(pt));
+
+    // Midpoint distance pill badge
+    const midIdx = Math.floor(leg.coords.length / 2);
+    const midPt = leg.coords[midIdx];
+    if (midPt && leg.distanceMeters >= 20) {
+      const distLbl = attFmtDist(leg.distanceMeters) + (leg.direct ? ' direct' : '');
+      window.L.marker(midPt, {
+        interactive: false,
+        icon: window.L.divIcon({
+          className: '',
+          html: `<span class="att-dist-pill${leg.direct ? ' is-direct' : ''}">${esc(distLbl)}</span>`,
+          iconSize: [0, 0],
+        }),
+      }).addTo(_attState.routeLayer);
+    }
+  }
+
+  if (mySeq !== _attState.renderSeq) return;
+  if (boundsPts.length) {
+    map.fitBounds(window.L.latLngBounds(boundsPts).pad(0.18), { maxZoom: 15 });
+  }
+
+  const totalMin = Math.round(totalDurationSec / 60);
+  if (mapSub) {
+    mapSub.textContent = `${routeMode === 'nearest' ? 'Nearest Path' : 'Visit Order'} · Exact Distance: ${attFmtDist(totalMeters)}${totalMin > 0 ? ` (~${attFmtDuration(totalMin)} drive)` : ''}${anyDirect ? ' · dashed = direct fallback' : ''}`;
+  }
+
+  if (legsPanel) {
+    legsPanel.classList.remove('hidden');
+    legsPanel.innerHTML = `
+      <div class="att-legs-head">
+        <span>${routeMode === 'nearest' ? 'Nearest Path Segments' : 'Route Segments (Visit Order)'}</span>
+        <span>Total: ${esc(attFmtDist(totalMeters))}${totalMin > 0 ? ` · ~${esc(attFmtDuration(totalMin))}` : ''}</span>
+      </div>
+      <div class="att-legs-list">
+        ${legResults.map((l) => {
+          const mins = Math.round(l.durationSec / 60);
+          return `
+            <div class="att-leg-row">
+              <span class="att-leg-path">[${esc(l.from.badge)}] ${esc(l.from.label)} &rarr; [${esc(l.to.badge)}] ${esc(l.to.label)}</span>
+              <span class="att-leg-dist${l.direct ? ' direct' : ''}">${esc(attFmtDist(l.distanceMeters))}${mins > 0 ? ` · ${mins}m` : (l.direct ? ' (direct)' : '')}</span>
+            </div>`;
+        }).join('')}
+      </div>`;
   }
 }
 

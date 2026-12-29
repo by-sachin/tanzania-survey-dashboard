@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://drive.google.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://tile.openstreetmap.org https://server.arcgisonline.com https://services.arcgisonline.com https://*.openstreetmap.org; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.github.com https://raw.githubusercontent.com https://tile.openstreetmap.org https://server.arcgisonline.com https://services.arcgisonline.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://drive.google.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://tile.openstreetmap.org https://server.arcgisonline.com https://services.arcgisonline.com https://*.openstreetmap.org; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.github.com https://raw.githubusercontent.com https://tile.openstreetmap.org https://server.arcgisonline.com https://services.arcgisonline.com https://router.project-osrm.org; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Oyu Green Tanzania Dashboard</title>
   <link rel="icon" type="image/png" href="assets/oyu_green_icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261229n" />
+  <link rel="stylesheet" href="styles.css?v=20261229r" />
 </head>
 <body>
   <!-- Login View -->
@@ -907,19 +907,26 @@
                 <h3 id="att-map-title">GPS Map Tracking</h3>
                 <div class="card-header-sub" id="att-map-sub">Select a field member attendance row above to visualize their chronological route.</div>
               </div>
-              <div class="segmented" id="att-basemap-toggle">
-                <button type="button" class="chip active" data-att-bm="street">Street</button>
-                <button type="button" class="chip" data-att-bm="satellite">Satellite</button>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <div class="segmented" id="att-route-mode-toggle">
+                  <button type="button" class="chip active" data-att-rm="nearest">Nearest Path</button>
+                  <button type="button" class="chip" data-att-rm="chronological">Visit Order</button>
+                </div>
+                <div class="segmented" id="att-basemap-toggle">
+                  <button type="button" class="chip active" data-att-bm="street">Street</button>
+                  <button type="button" class="chip" data-att-bm="satellite">Satellite</button>
+                </div>
               </div>
             </div>
             <div id="att-map" class="att-map-canvas"></div>
             <div class="att-map-legend">
-              <span class="att-leg-item"><span class="att-leg-dot green"></span>Start (Check-In)</span>
-              <span class="att-leg-item"><span class="att-leg-dot blue"></span>Visited Location</span>
-              <span class="att-leg-item"><span class="att-leg-dot yellow"></span>Survey Submitted</span>
-              <span class="att-leg-item"><span class="att-leg-dot red"></span>End (Check-Out)</span>
-              <span class="att-leg-item"><span class="att-leg-line"></span>Movement Path</span>
+              <span class="att-leg-item"><span class="att-leg-dot green"></span>Start (S)</span>
+              <span class="att-leg-item"><span class="att-leg-dot blue"></span>Visited</span>
+              <span class="att-leg-item"><span class="att-leg-dot yellow"></span>Survey Stop (1,2…)</span>
+              <span class="att-leg-item"><span class="att-leg-dot red"></span>End (E)</span>
+              <span class="att-leg-item"><span class="att-leg-line"></span>Exact Road Route</span>
             </div>
+            <div id="att-legs-panel" class="att-legs-panel hidden"></div>
           </div>
 
           <div class="card att-timeline-card">
@@ -1835,6 +1842,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261229q"></script>
+  <script defer src="app.js?v=20261229r"></script>
 </body>
 </html>
