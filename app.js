@@ -6052,12 +6052,10 @@ function initAttendanceControls() {
     const m = document.getElementById('att-filter-member');
     const dist = document.getElementById('att-filter-district');
     const muni = document.getElementById('att-filter-municipality');
-    const prj = document.getElementById('att-filter-project');
     if (d) d.value = '';
     if (m) m.value = '';
     if (dist) dist.value = '';
     if (muni) muni.value = '';
-    if (prj) prj.value = '';
     loadAttendance();
   });
   document.getElementById('att-export-xlsx')?.addEventListener('click', exportAttendanceExcel);
@@ -6364,12 +6362,10 @@ async function loadAttendance() {
   const m = document.getElementById('att-filter-member')?.value;
   const dist = document.getElementById('att-filter-district')?.value;
   const muni = document.getElementById('att-filter-municipality')?.value;
-  const prj = document.getElementById('att-filter-project')?.value;
   if (d) params.set('date', d);
   if (m) params.set('userId', m);
   if (dist) params.set('district', dist);
   if (muni) params.set('municipality', muni);
-  if (prj) params.set('projectId', prj);
   const qs = params.toString();
 
   try {
