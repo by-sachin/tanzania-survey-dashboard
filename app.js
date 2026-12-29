@@ -29,6 +29,8 @@ const state = {
   notifSeenIds: new Set(),
   notifAbort: null,
   notifPollTimer: null,
+  notifPollInFlight: false,
+  lastNotifPollAt: 0,
   lastRefLoadedAt: 0,
   activeSurveyDetail: null,
   activeSurveySectionKey: null,
@@ -443,7 +445,9 @@ function renderNotifications() {
 }
 
 async function loadNotifications(initial = false) {
-  if (!state.token) return;
+  if (!state.token || state.notifPollInFlight) return;
+  state.notifPollInFlight = true;
+  state.lastNotifPollAt = Date.now();
   try {
     const res = await api('/api/notifications?limit=40');
     const items = Array.isArray(res.notifications) ? res.notifications : [];
@@ -457,7 +461,9 @@ async function loadNotifications(initial = false) {
     state.unreadNotifications = Number(res.unreadCount || 0);
     items.forEach((n) => state.notifSeenIds.add(n.id));
     renderNotifications();
-  } catch {}
+  } catch {} finally {
+    state.notifPollInFlight = false;
+  }
 }
 
 function handleIncomingNotification(n, prepend = true) {
@@ -490,6 +496,9 @@ function handleIncomingNotification(n, prepend = true) {
   if (n.type === 'survey_submitted') {
     if (state.section === 'overview') loadOverview().catch(() => {});
     else if (state.section === 'surveys') loadSurveys().catch(() => {});
+    else if (state.section === 'attendance') loadAttendance().catch(() => {});
+  } else if (String(n.type || '').startsWith('attendance') && state.section === 'attendance') {
+    loadAttendance().catch(() => {});
   }
 }
 
@@ -527,9 +536,8 @@ function startNotificationStream() {
   stopNotificationStream();
   if (!state.token) return;
 
-  // Poll keeps badge accurate in Google Drive mode and when SSE drops behind a proxy.
-  // Skip polling on hidden tabs and use a lighter interval on Apps Script to keep UI snappy.
-  const pollMs = isAppsScriptMode() ? 45000 : 15000;
+  // Fast non-overlapping polling keeps dashboard notifications & active views live without manual refresh.
+  const pollMs = isAppsScriptMode() ? 12000 : 8000;
   state.notifPollTimer = setInterval(() => {
     if (state.token && !document.hidden) loadNotifications(false);
   }, pollMs);
@@ -591,6 +599,16 @@ function bindNotificationUI() {
     bellBtn.setAttribute('aria-expanded', String(open));
     if (open) loadNotifications(true);
   });
+
+  // Immediately refresh notifications when returning to the dashboard tab/window.
+  const triggerResumeCheck = () => {
+    if (!state.token || document.hidden) return;
+    if (Date.now() - (state.lastNotifPollAt || 0) >= 4000) {
+      loadNotifications(false);
+    }
+  };
+  document.addEventListener('visibilitychange', triggerResumeCheck);
+  window.addEventListener('focus', triggerResumeCheck);
 
   dropdown?.addEventListener('click', (e) => e.stopPropagation());
 
