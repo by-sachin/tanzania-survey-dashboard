@@ -4603,43 +4603,75 @@ body {
 .topbar {
   position: relative;
   z-index: 120;
-  padding: 16px 20px;
+  padding: 18px 22px;
   margin-bottom: 20px;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
+  background: linear-gradient(135deg, #042f2e 0%, #064e3b 48%, #0f766e 100%);
+  border: 1px solid rgba(15, 118, 110, 0.45);
   border-radius: 16px;
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 12px 28px -14px rgba(4, 47, 46, 0.52);
+  color: #ffffff;
 }
 .topbar h2 {
   font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.028em;
-  color: #042f2e;
+  color: #ffffff;
 }
 .topbar p {
-  color: var(--muted);
+  color: rgba(236, 253, 245, 0.84);
   font-size: 0.84rem;
 }
-.ov-live-pill {
-  background: #f0fdfa;
-  color: #0f766e;
-  border: 1px solid #99f6e4;
+.topbar .ov-live-pill {
+  background: rgba(16, 185, 129, 0.22);
+  color: #ecfdf5;
+  border: 1px solid rgba(110, 231, 183, 0.45);
   border-radius: 999px;
   font-weight: 700;
   padding: 5px 12px;
 }
-.notif-bell-btn {
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: #ffffff;
-  color: #0f766e;
-  box-shadow: var(--shadow-xs);
+.topbar .ov-live-pill .ov-live-dot {
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
 }
-.notif-bell-btn:hover {
-  background: #f0fdfa;
-  border-color: #99f6e4;
-  color: #064e3b;
+.topbar .topbar-actions > .btn-outline,
+.topbar .topbar-actions > .btn-ghost,
+.topbar .topbar-actions > .btn-secondary {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(6px);
+}
+.topbar .topbar-actions > .btn-outline:hover,
+.topbar .topbar-actions > .btn-ghost:hover,
+.topbar .topbar-actions > .btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+.topbar .topbar-actions > .btn-primary {
+  background: #10b981;
+  color: #042f2e;
+  border-color: #34d399;
+  font-weight: 700;
+}
+.topbar .topbar-actions > .btn-primary:hover {
+  background: #34d399;
+  color: #022c22;
+}
+.topbar .notif-bell-btn {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  box-shadow: none;
+}
+.topbar .notif-bell-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ecfdf5;
+}
+.topbar .notif-dropdown {
+  color: var(--text);
 }
 
 /* Cards & KPI Cards Across ALL Modules */
