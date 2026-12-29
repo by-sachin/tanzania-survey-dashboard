@@ -4686,7 +4686,7 @@ function renderBroadcastHistory() {
   if (!tbody) return;
   const items = _brcState.history || [];
   if (!items.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:30px;">No notifications sent yet.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:30px;">No notifications sent yet.</td></tr>';
     return;
   }
   tbody.innerHTML = items.map((item) => {
@@ -4705,8 +4705,37 @@ function renderBroadcastHistory() {
       </td>
       <td style="white-space:nowrap;font-size:0.78rem;">${esc(item.sentByName || 'Admin')}</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:600;">${Number(item.deliveredCount || 0)}</td>
+      <td style="text-align:right;white-space:nowrap;">
+        <button type="button" class="btn btn-danger-outline btn-xs" data-brc-del="${esc(item.id)}" data-brc-title="${esc(item.title || 'notification')}">Delete</button>
+      </td>
     </tr>`;
   }).join('');
+
+  tbody.querySelectorAll('[data-brc-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.brcDel;
+      const title = btn.dataset.brcTitle || 'this notification';
+      if (!id) return;
+      if (!window.confirm(`Delete "${title}" from the backend permanently?`)) return;
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
+      try {
+        const res = await api(`/api/broadcasts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        _brcState.history = (_brcState.history || []).filter((x) => String(x.id) !== String(id));
+        if (res?.stats) {
+          _brcState.stats = res.stats;
+          renderBroadcastStats(res.stats);
+        }
+        renderBroadcastHistory();
+        toast('Notification deleted from backend.');
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = orig;
+        toast(err.message || 'Failed to delete notification.', true);
+      }
+    });
+  });
 }
 
 async function loadBroadcastStudio(forceUsers = false) {
