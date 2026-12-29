@@ -2334,23 +2334,26 @@ function buildSurveySections(s, schema) {
     flush();
   }
 
-  const extraEntries = Object.entries(answers).filter(([k, v]) => !usedKeys.has(k) && k !== 'score' && k !== 'total_score' && hasRecordedValue(v));
-  if (extraEntries.length) {
-    sections.push({
-      key: 'sec_extra',
-      title: sections.length ? 'Additional Data' : 'Form Responses',
-      fullTitle: sections.length ? 'Additional Recorded Data' : 'Form Responses',
-      description: 'Extra attributes recorded with this submission.',
-      visible: true,
-      fields: extraEntries.map(([k, v]) => ({
-        id: k,
-        label: k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-        type: 'text',
-        value: v,
-      })),
-      recordedCount: extraEntries.length,
-      totalCount: extraEntries.length,
-    });
+  // Keep Survey Detail View clean: only display real form sections (never show leaked/duplicate extra keys).
+  if (!sections.length) {
+    const extraEntries = Object.entries(answers).filter(([k, v]) => !usedKeys.has(k) && k !== 'score' && k !== 'total_score' && hasRecordedValue(v));
+    if (extraEntries.length) {
+      sections.push({
+        key: 'sec_extra',
+        title: 'Form Responses',
+        fullTitle: 'Form Responses',
+        description: 'Attributes recorded with this submission.',
+        visible: true,
+        fields: extraEntries.map(([k, v]) => ({
+          id: k,
+          label: k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          type: 'text',
+          value: v,
+        })),
+        recordedCount: extraEntries.length,
+        totalCount: extraEntries.length,
+      });
+    }
   }
 
   return sections;
