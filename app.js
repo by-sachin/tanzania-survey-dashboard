@@ -7737,20 +7737,56 @@ function tgtStatusPill(row) {
   return '<span class="pill pill-danger">Behind</span>';
 }
 
+function setTargetPickerValue(prefix, ym) {
+  const val = /^\d{4}-\d{2}$/.test(String(ym || '')) ? String(ym) : currentMonthIso();
+  const [y, m] = val.split('-');
+  const hid = document.getElementById(`tgt-${prefix}-month`);
+  const mSel = document.getElementById(`tgt-${prefix}-m`);
+  const ySel = document.getElementById(`tgt-${prefix}-y`);
+  if (hid) hid.value = val;
+  if (mSel) mSel.value = m;
+  if (ySel) {
+    if (!Array.from(ySel.options).some((o) => o.value === y)) {
+      const opt = document.createElement('option');
+      opt.value = y; opt.textContent = y;
+      ySel.appendChild(opt);
+    }
+    ySel.value = y;
+  }
+}
+
+function readTargetPickerValue(prefix) {
+  const y = document.getElementById(`tgt-${prefix}-y`)?.value || currentMonthIso().slice(0, 4);
+  const m = document.getElementById(`tgt-${prefix}-m`)?.value || currentMonthIso().slice(5, 7);
+  const val = `${y}-${m}`;
+  const hid = document.getElementById(`tgt-${prefix}-month`);
+  if (hid) hid.value = val;
+  return val;
+}
+
 function initTargetsControls() {
   if (_tgtState.bound) return;
   _tgtState.bound = true;
 
   const defMonth = currentMonthIso();
-  const inMonth = document.getElementById('tgt-input-month');
-  const fltMonth = document.getElementById('tgt-filter-month');
-  if (inMonth && !inMonth.value) inMonth.value = defMonth;
-  if (fltMonth && !fltMonth.value) fltMonth.value = defMonth;
+  setTargetPickerValue('input', document.getElementById('tgt-input-month')?.value || defMonth);
+  setTargetPickerValue('filter', document.getElementById('tgt-filter-month')?.value || defMonth);
 
+  const onInputPickerChange = () => readTargetPickerValue('input');
+  document.getElementById('tgt-input-m')?.addEventListener('change', onInputPickerChange);
+  document.getElementById('tgt-input-y')?.addEventListener('change', onInputPickerChange);
+
+  const onFilterPickerChange = () => {
+    const fm = readTargetPickerValue('filter');
+    if (fm && !_tgtState.editingId) setTargetPickerValue('input', fm);
+    loadTargets();
+  };
+  document.getElementById('tgt-filter-m')?.addEventListener('change', onFilterPickerChange);
+  document.getElementById('tgt-filter-y')?.addEventListener('change', onFilterPickerChange);
   document.getElementById('tgt-filter-month')?.addEventListener('change', () => {
     const fm = document.getElementById('tgt-filter-month')?.value;
-    const im = document.getElementById('tgt-input-month');
-    if (fm && im && !_tgtState.editingId) im.value = fm;
+    if (fm) setTargetPickerValue('filter', fm);
+    if (fm && !_tgtState.editingId) setTargetPickerValue('input', fm);
     loadTargets();
   });
   document.getElementById('tgt-filter-user')?.addEventListener('change', () => loadTargets());
@@ -7775,8 +7811,7 @@ function initTargetsControls() {
         body: JSON.stringify({ userId, month, recceTarget, baselineTarget, rehabTarget, notes }),
       });
       toast('Monthly target saved!');
-      const flt = document.getElementById('tgt-filter-month');
-      if (flt) flt.value = month;
+      setTargetPickerValue('filter', month);
       resetTargetForm();
       await loadTargets();
     } catch (err) {
@@ -7796,7 +7831,7 @@ function initTargetsControls() {
       _tgtState.editingId = row.id || '';
       document.getElementById('tgt-form-title').textContent = row.id ? `Edit Target — ${row.memberName}` : `Assign Target — ${row.memberName}`;
       document.getElementById('tgt-input-user').value = row.userId;
-      document.getElementById('tgt-input-month').value = row.month || currentMonthIso();
+      setTargetPickerValue('input', row.month || currentMonthIso());
       document.getElementById('tgt-input-recce').value = row.recceTarget ?? 0;
       document.getElementById('tgt-input-baseline').value = row.baselineTarget ?? 0;
       document.getElementById('tgt-input-rehab').value = row.rehabTarget ?? 0;
@@ -7828,8 +7863,7 @@ function resetTargetForm() {
   const u = document.getElementById('tgt-input-user');
   if (u) u.value = '';
   const fm = document.getElementById('tgt-filter-month')?.value;
-  const im = document.getElementById('tgt-input-month');
-  if (im) im.value = fm || currentMonthIso();
+  setTargetPickerValue('input', fm || currentMonthIso());
   document.getElementById('tgt-input-recce').value = '0';
   document.getElementById('tgt-input-baseline').value = '0';
   document.getElementById('tgt-input-rehab').value = '0';

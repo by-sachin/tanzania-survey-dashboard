@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261231c" />
+  <link rel="stylesheet" href="styles.css?v=20261231d" />
 </head>
 <body>
   <!-- Login View -->
@@ -865,10 +865,23 @@
                 <option value="">Select surveyor...</option>
               </select>
             </label>
-            <label class="field">
-              <span>Month</span>
-              <input id="tgt-input-month" type="month" required />
-            </label>
+            <div class="field">
+              <span>Month &amp; Year</span>
+              <input id="tgt-input-month" type="hidden" />
+              <div class="tgt-my-picker">
+                <select id="tgt-input-m" aria-label="Target Month">
+                  <option value="01">Jan</option><option value="02">Feb</option><option value="03">Mar</option>
+                  <option value="04">Apr</option><option value="05">May</option><option value="06">Jun</option>
+                  <option value="07">Jul</option><option value="08">Aug</option><option value="09">Sep</option>
+                  <option value="10">Oct</option><option value="11">Nov</option><option value="12">Dec</option>
+                </select>
+                <select id="tgt-input-y" aria-label="Target Year">
+                  <option value="2024">2024</option><option value="2025">2025</option><option value="2026">2026</option>
+                  <option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option>
+                  <option value="2030">2030</option><option value="2031">2031</option><option value="2032">2032</option>
+                </select>
+              </div>
+            </div>
             <label class="field">
               <span>Recce Target</span>
               <input id="tgt-input-recce" type="number" min="0" step="1" value="0" required />
@@ -899,7 +912,20 @@
               <div class="card-header-sub" id="tgt-table-count">0 assigned</div>
             </div>
             <div class="tgt-toolbar">
-              <input id="tgt-filter-month" type="month" aria-label="Filter by month" />
+              <input id="tgt-filter-month" type="hidden" />
+              <div class="tgt-my-picker tgt-my-compact">
+                <select id="tgt-filter-m" aria-label="Filter Month">
+                  <option value="01">Jan</option><option value="02">Feb</option><option value="03">Mar</option>
+                  <option value="04">Apr</option><option value="05">May</option><option value="06">Jun</option>
+                  <option value="07">Jul</option><option value="08">Aug</option><option value="09">Sep</option>
+                  <option value="10">Oct</option><option value="11">Nov</option><option value="12">Dec</option>
+                </select>
+                <select id="tgt-filter-y" aria-label="Filter Year">
+                  <option value="2024">2024</option><option value="2025">2025</option><option value="2026">2026</option>
+                  <option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option>
+                  <option value="2030">2030</option><option value="2031">2031</option><option value="2032">2032</option>
+                </select>
+              </div>
               <select id="tgt-filter-user" aria-label="Filter by surveyor">
                 <option value="">All Surveyors</option>
               </select>
@@ -1852,6 +1878,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261231e"></script>
+  <script defer src="app.js?v=20261231f"></script>
 </body>
 </html>

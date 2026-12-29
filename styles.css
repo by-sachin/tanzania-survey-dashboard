@@ -6499,6 +6499,20 @@ textarea:focus {
   align-items: center;
   gap: 8px;
 }
+.tgt-my-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.tgt-my-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tgt-my-compact select {
+  width: auto;
+  min-width: 72px;
+}
 .tgt-toolbar input[type="month"],
 .tgt-toolbar select {
   height: 36px;
