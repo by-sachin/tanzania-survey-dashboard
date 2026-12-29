@@ -998,8 +998,6 @@ function renderOverviewData(data) {
     data.completion,
     s.totalRehab || 0
   );
-  window.Charts.renderSyncHealth(document.getElementById('chart-sync-health'), syncH);
-  window.Charts.renderGpsQuality(document.getElementById('chart-gps-quality'), data.gpsQuality);
   window.Charts.renderHorizontalBars(document.getElementById('chart-by-province'), dist.byProvince || [], 'baseline');
   window.Charts.renderHorizontalBars(document.getElementById('chart-by-district'), dist.byDistrict || []);
   window.Charts.renderSurveyorBars(document.getElementById('chart-by-surveyor'), dist.bySurveyor || []);
