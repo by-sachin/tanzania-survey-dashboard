@@ -6252,6 +6252,21 @@ function renderAttendanceMapAndTimeline(detail) {
       .addTo(_attState.routeLayer);
   });
 
+  if (att.autoEnded && validPt(att.endLat, att.endLon)) {
+    const popupHtml = `
+      <div style="min-width:210px;font-family:Inter,sans-serif;font-size:12px;line-height:1.45;">
+        <div style="font-weight:800;color:#b91c1c;margin-bottom:4px;">Last Location (Auto-Ended)</div>
+        <div><strong>Member:</strong> ${esc(att.memberName)}</div>
+        <div><strong>Borehole ID:</strong> ${esc(att.autoEndedBoreholeId || '—')}</div>
+        <div><strong>Date &amp; Time:</strong> ${esc(att.attendanceDate)} · ${esc(attFmtTime(att.endTime))}</div>
+        <div><strong>GPS:</strong> <code>${Number(att.endLat).toFixed(5)}, ${Number(att.endLon).toFixed(5)}</code></div>
+        <div style="margin-top:4px;color:#b45309;">Member forgot to press End Work — last visited borehole/location used.</div>
+      </div>`;
+    window.L.marker([Number(att.endLat), Number(att.endLon)], { icon: makeAttPinIcon('#dc2626') })
+      .bindPopup(popupHtml)
+      .addTo(_attState.routeLayer);
+  }
+
   if (pathCoords.length >= 2) {
     window.L.polyline(pathCoords, { color: '#0f766e', weight: 3.5, opacity: 0.85, dashArray: '6 4' }).addTo(_attState.routeLayer);
   }
