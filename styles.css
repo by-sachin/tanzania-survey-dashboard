@@ -5810,6 +5810,7 @@ textarea:focus {
 .att-map-card, .att-timeline-card {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 .att-map-canvas {
   height: 430px;
@@ -5838,15 +5839,24 @@ textarea:focus {
 .att-leg-line { width: 20px; height: 3px; border-radius: 2px; background: #0f766e; display: inline-block; }
 
 .att-timeline-list {
-  max-height: 465px;
+  flex: 1 1 0;
+  min-height: 430px;
+  height: 0;
   overflow-y: auto;
-  padding: 6px 2px 4px;
+  padding: 6px 8px 4px 2px;
   display: flex;
   flex-direction: column;
 }
+@media (max-width: 1024px) {
+  .att-timeline-list {
+    height: auto;
+    max-height: 480px;
+    flex: none;
+  }
+}
 .att-tl-item {
   display: grid;
-  grid-template-columns: 74px 20px 1fr;
+  grid-template-columns: 78px 20px minmax(0, 1fr);
   gap: 10px;
   align-items: start;
   padding-bottom: 14px;
@@ -5858,6 +5868,7 @@ textarea:focus {
   color: #475569;
   text-align: right;
   padding-top: 2px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .att-tl-rail {

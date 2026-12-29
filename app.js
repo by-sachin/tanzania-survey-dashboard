@@ -6977,23 +6977,47 @@ async function renderAttendanceMapAndTimeline(detail) {
   const events = Array.isArray(detail?.events) ? detail.events : [];
   const rawTimeline = Array.isArray(detail?.timeline) ? detail.timeline : events.filter((e) => e.eventType !== 'GPS_POINT');
   // Merge redundant LOCATION_VISITED entries when a SURVEY_SUBMITTED event exists for the same borehole,
-  // and keep only one ATTENDANCE_STARTED (earliest) and one ATTENDANCE_ENDED (latest) per day.
+  // deduplicate repeated surveyId submissions, sort chronologically, and pin Day Started FIRST
+  // and Work Ended / Automatic Timeout LAST (suppressing stale Work Ended if session is active/reopened).
   const surveyBhSet = new Set(rawTimeline.filter((e) => String(e.eventType || '').toUpperCase() === 'SURVEY_SUBMITTED' && e.boreholeId).map((e) => e.boreholeId));
-  let seenStart = false;
-  let lastEndIdx = -1;
-  rawTimeline.forEach((e, idx) => {
-    if (String(e.eventType || '').toUpperCase() === 'ATTENDANCE_ENDED') lastEndIdx = idx;
-  });
-  const timeline = rawTimeline.filter((e, idx) => {
+  const toEvMs = (ev) => {
+    const t = Date.parse(ev?.eventTime || ev?.serverCreatedAt || '');
+    return Number.isFinite(t) ? t : 0;
+  };
+  const seenSurveyIds = new Set();
+  const startEvents = [];
+  const middleEvents = [];
+  const endEvents = [];
+  for (const e of rawTimeline) {
     const et = String(e.eventType || '').toUpperCase();
-    if (et === 'LOCATION_VISITED' && surveyBhSet.has(e.boreholeId)) return false;
-    if (et === 'ATTENDANCE_STARTED') {
-      if (seenStart) return false;
-      seenStart = true;
+    if (et === 'LOCATION_VISITED' && surveyBhSet.has(e.boreholeId)) continue;
+    if (et === 'SURVEY_SUBMITTED' && e.surveyId) {
+      const sid = String(e.surveyId).trim();
+      if (seenSurveyIds.has(sid)) continue;
+      seenSurveyIds.add(sid);
     }
-    if (et === 'ATTENDANCE_ENDED' && idx !== lastEndIdx) return false;
-    return true;
-  });
+    if (et === 'ATTENDANCE_STARTED') startEvents.push(e);
+    else if (et === 'ATTENDANCE_ENDED' || et === 'AUTO_TIMEOUT') endEvents.push(e);
+    else middleEvents.push(e);
+  }
+  startEvents.sort((a, b) => toEvMs(a) - toEvMs(b));
+  middleEvents.sort((a, b) => toEvMs(a) - toEvMs(b));
+  endEvents.sort((a, b) => toEvMs(a) - toEvMs(b));
+
+  const attStatus = String(att?.status || '').toLowerCase();
+  const latestStart = startEvents.length ? [startEvents[0]] : [];
+  const lastMiddleMs = middleEvents.length ? toEvMs(middleEvents[middleEvents.length - 1]) : 0;
+  let finalEnd = [];
+  if (endEvents.length && attStatus !== 'active') {
+    const candidate = endEvents[endEvents.length - 1];
+    // Only pin Work Ended / Auto-Closed at the end when not reopened with a newer survey while active
+    finalEnd = [
+      lastMiddleMs > toEvMs(candidate)
+        ? { ...candidate, eventTime: middleEvents[middleEvents.length - 1].eventTime }
+        : candidate,
+    ];
+  }
+  const timeline = [...latestStart, ...middleEvents, ...finalEnd];
 
   const mapTitle = document.getElementById('att-map-title');
   const mapSub = document.getElementById('att-map-sub');
