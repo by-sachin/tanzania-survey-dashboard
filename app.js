@@ -3464,7 +3464,142 @@ function xmlEscape(v) {
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
 }
 
+const REHAB_EXPORT_SPEC = [
+  ['Borehole ID *', (s, a) => s.boreholeId || a.rh_existing_borehole_id || ''],
+  ['GPS Latitude', (s) => s.latitude ?? ''],
+  ['GPS Longitude', (s) => s.longitude ?? ''],
+  ['Survey Done By The Team Member', (s, a) => s.surveyorName || a.rh_technician_name || ''],
+  ['On Which Date The Survey Has Been Done', (s, a) => (a.rh_visit_date || s.submittedAt || '').toString().slice(0, 10)],
+  ['Borehole Details :: Existing Borehole ID [borehole_reference]', (s, a) => a.borehole_reference || a.rh_existing_borehole_id || s.boreholeId || ''],
+  ['Borehole Details :: Country [country]', (s, a) => a.country || a.rh_country || 'Tanzania'],
+  ['Borehole Details :: Province [province]', (s, a) => a.province || a.rh_province || s.province || ''],
+  ['Borehole Details :: If Other, Specify Province [province_other]', (s, a) => a.province_other || ''],
+  ['Borehole Details :: District Municipality [district]', (s, a) => a.district || a.rh_district_municipality || s.district || ''],
+  ['Borehole Details :: If Other, Specify District Municipality [district_other]', (s, a) => a.district_other || ''],
+  ['Borehole Details :: Local Municipality [local_municipality]', (s, a) => a.local_municipality || a.rh_local_municipality || s.municipality || ''],
+  ['Borehole Details :: If Other, Specify Local Municipality [local_municipality_other]', (s, a) => a.local_municipality_other || ''],
+  ['Borehole Details :: Village / Locality Name [village]', (s, a) => a.village || a.rh_village_name || ''],
+  ['Borehole Details :: Ward Number [ward_no]', (s, a) => a.ward_no || a.rh_ward_number || ''],
+  ['Borehole Details :: GPS coordinates (latitude / longitude) [village_gps]', (s, a) => a.village_gps || a.rh_gps_coordinates || ((s.latitude && s.longitude) ? `${s.latitude}, ${s.longitude}` : '')],
+  ['Borehole Details :: Previous Pump type [Previous pump_type ]', (s, a) => a['Previous pump_type'] || a.previous_pump_type || a.rh_previous_pump_type || ''],
+  ['Borehole Details :: Borehole depth (metres) [borehole_depth]', (s, a) => a.borehole_depth ?? ''],
+  ['Borehole Details :: Depth not measured this visit [depth_not_measured]', (s, a) => a.depth_not_measured || a.rh_depth_not_measured || ''],
+  ['Borehole Details :: Date of rehabilitation visit [start_date]', (s, a) => a.start_date || a.rh_visit_date || ''],
+  ['Borehole Details :: Contractor / agency name [agency_name]', (s, a) => a.agency_name || a.rh_contractor_name || ''],
+  ['Borehole Details :: Technician / field staff name [technician_name]', (s, a) => a.technician_name || a.rh_technician_name || s.surveyorName || ''],
+  ['Borehole Details :: Technician contact number [technician_contact]', (s, a) => a.technician_contact || a.rh_technician_phone || ''],
+  ['Pre-Rehabilitation Assessment :: Operational status prior to rehabilitation [pre_rehab_status]', (s, a) => a.pre_rehab_status || a.rh_pre_operational_status || ''],
+  ['Pre-Rehabilitation Assessment :: How long has it been non-functional? [non_functional_duration]', (s, a) => a.non_functional_duration || ''],
+  ['Pre-Rehabilitation Assessment :: Technical faults or issues found [technical_faults]', (s, a) => a.technical_faults || a.rh_pre_faults || ''],
+  ['Pre-Rehabilitation Assessment :: Colour / appearance of the water (before) [pre_water_appearance]', (s, a) => a.pre_water_appearance || a.rh_pre_water_colour || ''],
+  ['Pre-Rehabilitation Assessment :: Odour / smell of the water (before) [pre_water_odour]', (s, a) => a.pre_water_odour || a.rh_pre_water_odour || ''],
+  ['Pre-Rehabilitation Assessment :: Is a pre-rehabilitation flow-rate test being done? [pre_flow_test]', (s, a) => a.pre_flow_test || a.rh_pre_flow_test_done || ''],
+  ["Pre-Rehabilitation Assessment :: If No — reason the test wasn't done [pre_flow_test_no_reason]", (s, a) => a.pre_flow_test_no_reason || a.rh_pre_flow_test_no_reason || ''],
+  ['Pre-Rehabilitation Assessment :: If Yes — method used [pre_flow_method]', (s, a) => a.pre_flow_method || ''],
+  ['Pre-Rehabilitation Assessment :: If Bucket method — volume collected (litres) [pre_flow_bucket_volume]', (s, a) => a.pre_flow_bucket_volume ?? ''],
+  ['Pre-Rehabilitation Assessment :: If Bucket method — time taken (seconds) [pre_flow_bucket_time]', (s, a) => a.pre_flow_bucket_time ?? ''],
+  ['Pre-Rehabilitation Assessment :: Flow rate reading (litres/min) [pre_flow_rate]', (s, a) => a.pre_flow_rate ?? ''],
+  ['Pre-Rehabilitation Assessment :: Pump movements counted in 1 minute [pre_pump_movements]', (s, a) => a.pre_pump_movements ?? a.rh_pre_pump_movements_1min ?? ''],
+  ['Pre-Rehabilitation Assessment :: Water discharge condition (before) [pre_discharge_condition]', (s, a) => a.pre_discharge_condition || a.rh_pre_water_discharge || ''],
+  ['Pre-Rehabilitation Assessment :: Photos of the borehole before rehabilitation [before_rehab_photos]', (s, a) => a.before_rehab_photos || a.rh_pre_photos || ''],
+  ['Pre-Rehabilitation Assessment :: pH [pre_water_ph]', (s, a) => a.pre_water_ph ?? ''],
+  ['Pre-Rehabilitation Assessment :: ORP (mV) [pre_water_orp]', (s, a) => a.pre_water_orp ?? ''],
+  ['Pre-Rehabilitation Assessment :: H₂ (ppb) [pre_water_h2]', (s, a) => a.pre_water_h2 ?? ''],
+  ['Pre-Rehabilitation Assessment :: Resistivity (MΩ) [pre_water_resistivity]', (s, a) => a.pre_water_resistivity ?? ''],
+  ['Pre-Rehabilitation Assessment :: EC (µS/cm) [pre_water_ec]', (s, a) => a.pre_water_ec ?? ''],
+  ['Pre-Rehabilitation Assessment :: TDS (ppm) [pre_water_tds]', (s, a) => a.pre_water_tds ?? ''],
+  ['Rehabilitation Activities :: Mechanical parts repaired [mechanical_parts_repaired]', (s, a) => a.mechanical_parts_repaired || a.rh_parts_repaired || ''],
+  ['Rehabilitation Activities :: Mechanical parts replaced [mechanical_parts_replaced]', (s, a) => a.mechanical_parts_replaced || a.rh_parts_replaced || ''],
+  ['Rehabilitation Activities :: Civil works completed [civil_works]', (s, a) => a.civil_works || a.rh_civil_works || ''],
+  ['Rehabilitation Activities :: Are any new components installed? [new_components_installed]', (s, a) => a.new_components_installed || a.rh_new_components_installed || ''],
+  ['Rehabilitation Activities :: If Yes — specify the new component(s) [new_components_details]', (s, a) => a.new_components_details || ''],
+  ['Rehabilitation Activities :: Duration of rehabilitation work (days) [work_duration_days]', (s, a) => a.work_duration_days ?? a.rh_duration_days ?? ''],
+  ['Rehabilitation Activities :: Duration of rehabilitation work (hours) [work_duration_hours]', (s, a) => a.work_duration_hours ?? a.rh_duration_hours ?? ''],
+  ['Rehabilitation Activities :: Photos taken during the rehabilitation work [during_rehab_photos]', (s, a) => a.during_rehab_photos || a.rh_during_photos || ''],
+  ['Rehabilitation Activities :: Was the area cleared of grass and debris, and the pathway made safe? [site_cleared_safe]', (s, a) => a.site_cleared_safe || a.rh_area_cleared || ''],
+  ['Rehabilitation Activities :: If Yes or Partially — photo of the cleared area [cleared_area_photo]', (s, a) => a.cleared_area_photo || ''],
+  ["Rehabilitation Activities :: If Partially or No — what's left to do [clearing_remaining_work]", (s, a) => a.clearing_remaining_work || ''],
+  ['Post-Rehabilitation Testing :: Colour / appearance of the water (after) [post_water_appearance]', (s, a) => a.post_water_appearance || a.rh_post_water_colour || ''],
+  ['Post-Rehabilitation Testing :: Odour / smell of the water (after) [post_water_odour]', (s, a) => a.post_water_odour || a.rh_post_water_odour || ''],
+  ['Post-Rehabilitation Testing :: Is a post-rehabilitation flow-rate test being done? [post_flow_test]', (s, a) => a.post_flow_test || a.rh_post_flow_test_done || ''],
+  ["Post-Rehabilitation Testing :: If No — reason the test wasn't done [post_flow_test_no_reason]", (s, a) => a.post_flow_test_no_reason || a.rh_post_flow_test_no_reason || ''],
+  ['Post-Rehabilitation Testing :: Method used [post_test_method]', (s, a) => a.post_test_method || ''],
+  ['Post-Rehabilitation Testing :: If Bucket method — volume collected (litres) [post_flow_bucket_volume]', (s, a) => a.post_flow_bucket_volume ?? ''],
+  ['Post-Rehabilitation Testing :: If Bucket method — time taken (seconds) [post_flow_bucket_time]', (s, a) => a.post_flow_bucket_time ?? ''],
+  ['Post-Rehabilitation Testing :: Flow rate reading (litres/min) [post_flow_rate]', (s, a) => a.post_flow_rate ?? ''],
+  ['Post-Rehabilitation Testing :: Pump movements counted in 1 minute [post_pump_movements]', (s, a) => a.post_pump_movements ?? a.rh_post_pump_movements_1min ?? ''],
+  ['Post-Rehabilitation Testing :: Water discharge condition (after) [post_discharge_status]', (s, a) => a.post_discharge_status || a.rh_post_water_discharge || ''],
+  ['Post-Rehabilitation Testing :: Is any leakage observed after the repair? [post_repair_leakage]', (s, a) => a.post_repair_leakage || a.rh_post_leakage_observed || ''],
+  ['Post-Rehabilitation Testing :: If Yes — where is it coming from? [post_leakage_location]', (s, a) => a.post_leakage_location || ''],
+  ['Post-Rehabilitation Testing :: Is the pump operating smoothly, with no unusual noise? [pump_smooth]', (s, a) => a.pump_smooth || a.rh_post_smooth_operation || ''],
+  ['Post-Rehabilitation Testing :: If No — what was observed? [pump_noise_details]', (s, a) => a.pump_noise_details || ''],
+  ['Post-Rehabilitation Testing :: Functionality status after this visit [post_functionality]', (s, a) => a.post_functionality || a.rh_post_status || ''],
+  ['Post-Rehabilitation Testing :: Photos of the borehole after rehabilitation [after_rehab_photos]', (s, a) => a.after_rehab_photos || a.rh_post_photos || ''],
+  ['Post-Rehabilitation Testing :: pH [post_water_ph]', (s, a) => a.post_water_ph ?? ''],
+  ['Post-Rehabilitation Testing :: ORP (mV) [post_water_orp]', (s, a) => a.post_water_orp ?? ''],
+  ['Post-Rehabilitation Testing :: H₂ (ppb) [post_water_h2]', (s, a) => a.post_water_h2 ?? ''],
+  ['Post-Rehabilitation Testing :: Resistivity (MΩ) [post_water_resistivity]', (s, a) => a.post_water_resistivity ?? ''],
+  ['Post-Rehabilitation Testing :: EC (µS/cm) [post_water_ec]', (s, a) => a.post_water_ec ?? ''],
+  ['Post-Rehabilitation Testing :: TDS (ppm) [post_water_tds]', (s, a) => a.post_water_tds ?? ''],
+  ['Community Handover & Training :: Has the borehole been officially handed over to the community? [community_handover]', (s, a) => a.community_handover || a.rh_handover_completed || ''],
+  ['Community Handover & Training :: If No — reason, and expected follow-up date [handover_pending_reason]', (s, a) => a.handover_pending_reason || ''],
+  ['Community Handover & Training :: Expected handover follow-up date [handover_followup_date]', (s, a) => a.handover_followup_date || ''],
+  ['Community Handover & Training :: Name of community representative [community_representative]', (s, a) => a.community_representative || a.rh_handover_rep_name || ''],
+  ['Community Handover & Training :: Is training being provided on operation and maintenance? [training_provided]', (s, a) => a.training_provided || a.rh_training_provided || ''],
+  ['Community Handover & Training :: If Yes — type of training provided [training_types]', (s, a) => a.training_types || ''],
+  ['Community Handover & Training :: Is there an existing water committee in the area? [water_committee_exists]', (s, a) => a.water_committee_exists || a.rh_water_committee_exists || ''],
+  ['Documentation & Carbon Compliance :: OYU Borehole ID [borehole_serial_number]', (s, a) => a.borehole_serial_number || a.rh_doc_oyu_borehole_id || ''],
+  ['Documentation & Carbon Compliance :: OYU Borehole Plate Image [oyu_borehole_plate_image]', (s, a) => a.oyu_borehole_plate_image || a.rh_doc_plate_image || ''],
+  ['Documentation & Carbon Compliance :: No of households [no_of_households]', (s, a) => a.no_of_households ?? a.rh_doc_households ?? ''],
+  ['Documentation & Carbon Compliance :: Date Fixed [date_fixed]', (s, a) => a.date_fixed || a.rh_doc_date_fixed || ''],
+  ['Documentation & Carbon Compliance :: Average family size [average_family_size]', (s, a) => a.average_family_size ?? a.rh_doc_avg_family_size ?? ''],
+  ['Documentation & Carbon Compliance :: Community Representative Name [community_rep_name]', (s, a) => a.community_rep_name || a.rh_doc_comm_rep_name || ''],
+  ['Documentation & Carbon Compliance :: Community Representative Contact Number [community_rep_contact]', (s, a) => a.community_rep_contact || a.rh_doc_comm_rep_phone || ''],
+  ['Documentation & Carbon Compliance :: Community Representative Signature [community_rep_signature]', (s, a) => a.community_rep_signature || a.rh_doc_comm_rep_signature || ''],
+  ['Documentation & Carbon Compliance :: Capacity [community_rep_capacity]', (s, a) => a.community_rep_capacity || a.rh_doc_capacity || ''],
+  ['Documentation & Carbon Compliance :: Complete Address [complete_address]', (s, a) => a.complete_address || a.rh_doc_complete_address || ''],
+  ['Documentation & Carbon Compliance :: Province [doc_province]', (s, a) => a.doc_province || a.rh_doc_province || ''],
+  ['Documentation & Carbon Compliance :: If Other, Specify Province [doc_province_other]', (s, a) => a.doc_province_other || ''],
+  ['Documentation & Carbon Compliance :: Municipality [doc_municipality]', (s, a) => a.doc_municipality || a.rh_doc_municipality || ''],
+  ['Documentation & Carbon Compliance :: If Other, Specify Municipality [doc_municipality_other]', (s, a) => a.doc_municipality_other || ''],
+  ['Documentation & Carbon Compliance :: District [doc_district]', (s, a) => a.doc_district || a.rh_doc_district || ''],
+  ['Documentation & Carbon Compliance :: If Other, Specify District [doc_district_other]', (s, a) => a.doc_district_other || ''],
+  ['Documentation & Carbon Compliance :: Region [doc_region]', (s, a) => a.doc_region || a.rh_doc_region || ''],
+  ['Documentation & Carbon Compliance :: If Other, Specify Region [doc_region_other]', (s, a) => a.doc_region_other || ''],
+  ['Documentation & Carbon Compliance :: Ward No [doc_ward_no]', (s, a) => a.doc_ward_no || a.rh_doc_ward_no || ''],
+  ['Documentation & Carbon Compliance :: If Other, Specify Ward No [doc_ward_no_other]', (s, a) => a.doc_ward_no_other || ''],
+  ['Documentation & Carbon Compliance :: Spares Used [spares_used]', (s, a) => a.spares_used || ''],
+  ['Documentation & Carbon Compliance :: Organisation that dug this borehole [org_dug_borehole]', (s, a) => a.org_dug_borehole || a.rh_doc_dug_by_org || ''],
+  ['Documentation & Carbon Compliance :: The year this borehole was dug [year_borehole_dug]', (s, a) => a.year_borehole_dug ?? a.rh_doc_dug_year ?? ''],
+  ['Documentation & Carbon Compliance :: When did this borehole stop working? [date_borehole_stopped_working]', (s, a) => a.date_borehole_stopped_working || a.rh_doc_stopped_working_date || ''],
+  ['Documentation & Carbon Compliance :: Organisation Representative Name [org_rep_name]', (s, a) => a.org_rep_name || a.rh_doc_org_rep_name || ''],
+  ['Documentation & Carbon Compliance :: Organisation Representative Contact Details [org_rep_contact]', (s, a) => a.org_rep_contact || a.rh_doc_org_rep_contact || ''],
+  ['Documentation & Carbon Compliance :: Organisation Representative Signature [org_rep_signature]', (s, a) => a.org_rep_signature || a.rh_doc_org_rep_signature || ''],
+  ['Documentation & Carbon Compliance :: Field Member Name [field_member_name]', (s, a) => a.field_member_name || a.rh_doc_field_member_name || s.surveyorName || ''],
+  ['Documentation & Carbon Compliance :: Field Member Signature [field_member_signature]', (s, a) => a.field_member_signature || a.rh_doc_field_member_signature || ''],
+  ['Documentation & Carbon Compliance :: Field Member Contact Number [field_member_contact]', (s, a) => a.field_member_contact || a.rh_doc_field_member_phone || ''],
+  ['Documentation & Carbon Compliance :: Date [date_completed]', (s, a) => a.date_completed || a.rh_doc_agreement_date || ''],
+  ['Documentation & Carbon Compliance :: I confirm that I have read and agree to the Community Borehole Rehabilitation Agreement Receipt [agreement_receipt_confirmed]', (s, a) => a.agreement_receipt_confirmed ?? a.rh_doc_agreement_consent ?? ''],
+];
+
+function formatExportCell(val) {
+  if (val === null || val === undefined) return '';
+  if (Array.isArray(val)) return val.join(', ');
+  if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+  return String(val);
+}
+
 function buildExportTable(surveys) {
+  const allRehab = surveys.length > 0 && surveys.every((s) => String(s.surveyType || '').toUpperCase() === 'REHAB');
+  if (allRehab) {
+    const headers = REHAB_EXPORT_SPEC.map(([h]) => h);
+    const rows = surveys.map((s) => {
+      const ans = s.answers && typeof s.answers === 'object' ? s.answers : {};
+      return REHAB_EXPORT_SPEC.map(([, getter]) => formatExportCell(getter(s, ans)));
+    });
+    return { headers, rows };
+  }
+
   const answerKeys = new Set();
   for (const s of surveys) {
     const ans = s.answers && typeof s.answers === 'object' ? s.answers : {};
@@ -3499,11 +3634,7 @@ function buildExportTable(surveys) {
       s.submittedAt || '',
       s.photoCount ?? (Array.isArray(s.photos) ? s.photos.length : 0),
       photoLinks,
-      ...sortedAnsKeys.map((k) => {
-        const val = ans[k];
-        if (val === null || val === undefined) return '';
-        return Array.isArray(val) ? val.join(', ') : String(val);
-      }),
+      ...sortedAnsKeys.map((k) => formatExportCell(ans[k])),
     ];
   });
   return { headers, rows };
