@@ -6047,6 +6047,13 @@ function initAttendanceControls() {
   _attState.bound = true;
 
   document.getElementById('att-apply-filters')?.addEventListener('click', () => loadAttendance());
+  ['att-filter-date', 'att-filter-member', 'att-filter-municipality'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', () => loadAttendance());
+  });
+  document.getElementById('att-filter-district')?.addEventListener('change', () => {
+    populateAttendanceFilterOptions(_attState.data);
+    loadAttendance();
+  });
   document.getElementById('att-reset-filters')?.addEventListener('click', () => {
     const d = document.getElementById('att-filter-date');
     const m = document.getElementById('att-filter-member');
@@ -6056,6 +6063,7 @@ function initAttendanceControls() {
     if (m) m.value = '';
     if (dist) dist.value = '';
     if (muni) muni.value = '';
+    populateAttendanceFilterOptions(_attState.data);
     loadAttendance();
   });
   document.getElementById('att-export-xlsx')?.addEventListener('click', exportAttendanceExcel);
@@ -6293,6 +6301,68 @@ function openMemberAttendanceHistory(userId, name) {
   card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+function populateAttendanceFilterOptions(data) {
+  const memberSel = document.getElementById('att-filter-member');
+  const distSel = document.getElementById('att-filter-district');
+  const muniSel = document.getElementById('att-filter-municipality');
+
+  // 1. Field Members: merge API members + cached state.users (non-admin)
+  const memMap = new Map();
+  (data?.members || []).forEach((m) => {
+    if (m?.id) memMap.set(String(m.id), m.fullName || m.username || m.email || String(m.id));
+  });
+  (state.users || [])
+    .filter((u) => String(u.role || '').toLowerCase() !== 'admin' && u.active !== false)
+    .forEach((u) => {
+      if (u?.id && !memMap.has(String(u.id))) memMap.set(String(u.id), u.fullName || u.username || u.email || String(u.id));
+    });
+  const members = Array.from(memMap.entries())
+    .map(([id, fullName]) => ({ id, fullName }))
+    .sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+  // 2. Districts & cascading Municipalities: merge API + boreholes + Tanzania codes
+  const distSet = new Set();
+  const muniByDist = new Map();
+  const allMuniSet = new Set();
+  const addPair = (d, m) => {
+    const dc = String(d || '').trim();
+    const mc = String(m || '').trim();
+    if (dc) {
+      distSet.add(dc);
+      if (!muniByDist.has(dc.toLowerCase())) muniByDist.set(dc.toLowerCase(), new Set());
+      if (mc) muniByDist.get(dc.toLowerCase()).add(mc);
+    }
+    if (mc) allMuniSet.add(mc);
+  };
+  (data?.filters?.districts || []).forEach((d) => addPair(d, ''));
+  (data?.filters?.municipalities || []).forEach((m) => addPair('', m));
+  (data?.records || []).forEach((r) => addPair(r.district, r.municipality));
+  (state.boreholes || []).forEach((b) => addPair(b.district, b.municipality));
+  (state.tanzaniaCodes || []).forEach((c) => addPair(c.district, c.localCouncil));
+
+  const fillSel = (sel, items, placeholder, getVal, getLbl) => {
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = `<option value="">${placeholder}</option>` +
+      items.map((x) => `<option value="${esc(getVal(x))}">${esc(getLbl(x))}</option>`).join('');
+    if (prev && items.some((x) => String(getVal(x)) === prev)) {
+      sel.value = prev;
+    } else {
+      sel.value = '';
+    }
+  };
+
+  fillSel(memberSel, members, 'All Members', (m) => m.id, (m) => m.fullName);
+  const districts = Array.from(distSet).sort((a, b) => a.localeCompare(b));
+  fillSel(distSel, districts, 'All Districts', (x) => x, (x) => x);
+
+  const chosenDist = String(distSel?.value || '').trim().toLowerCase();
+  const munis = chosenDist && muniByDist.has(chosenDist) && muniByDist.get(chosenDist).size
+    ? Array.from(muniByDist.get(chosenDist)).sort((a, b) => a.localeCompare(b))
+    : Array.from(allMuniSet).sort((a, b) => a.localeCompare(b));
+  fillSel(muniSel, munis, 'All Municipalities', (x) => x, (x) => x);
+}
+
 function renderAttendanceOverview(data) {
   const k = data?.kpis || {};
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
@@ -6304,17 +6374,7 @@ function renderAttendanceOverview(data) {
   set('att-kpi-locations', k.totalLocationsVisited ?? 0);
   set('att-kpi-surveys', k.totalSurveysSubmitted ?? 0);
 
-  // Populate filter dropdowns while preserving current selection
-  const fillSel = (id, items, placeholder, getVal, getLbl) => {
-    const sel = document.getElementById(id);
-    if (!sel) return;
-    const prev = sel.value;
-    sel.innerHTML = `<option value="">${placeholder}</option>` + items.map((x) => `<option value="${esc(getVal(x))}">${esc(getLbl(x))}</option>`).join('');
-    sel.value = prev;
-  };
-  fillSel('att-filter-member', data?.members || [], 'All Members', (m) => m.id, (m) => m.fullName);
-  fillSel('att-filter-district', data?.filters?.districts || [], 'All Districts', (x) => x, (x) => x);
-  fillSel('att-filter-municipality', data?.filters?.municipalities || [], 'All Municipalities', (x) => x, (x) => x);
+  populateAttendanceFilterOptions(data);
 
   const records = data?.records || [];
   const absent = data?.absentMembers || [];
@@ -6361,6 +6421,11 @@ function renderAttendanceOverview(data) {
 
 async function loadAttendance() {
   initAttendanceControls();
+  if (!state.tanzaniaCodes?.length || !state.users?.length) {
+    try { await loadReferenceData(); } catch {}
+  }
+  populateAttendanceFilterOptions(_attState.data);
+
   const params = new URLSearchParams();
   const d = document.getElementById('att-filter-date')?.value;
   const m = document.getElementById('att-filter-member')?.value;
