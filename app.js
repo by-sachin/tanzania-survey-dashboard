@@ -2093,9 +2093,9 @@ async function loadFormSchemaForSurvey(s) {
   if (state.cachedForms[type]?.length) return state.cachedForms[type];
 
   const staticPath = type === 'BASELINE'
-    ? 'data/forms/baseline_v2.json?v=20261228v3'
+    ? 'data/forms/baseline_v2.json?v=20261230v5'
     : type === 'REHAB'
-      ? 'data/forms/rehab_v1.json?v=20261228v1'
+      ? 'data/forms/rehab_v1.json?v=20261230v2'
       : 'data/forms/recce_v2.json?v=20261228v5';
   try {
     const r = await fetch(staticPath, { cache: 'default' });
@@ -3631,7 +3631,7 @@ const BASELINE_EXPORT_SPEC = [
   ['Household Baseline Survey :: What is the nearby primary drinking water source for the household? [primary_drinking_source]', (s, a) => a.primary_drinking_source || a.q39_primary_water_source || ''],
   ['Household Baseline Survey :: Since how many months has the borehole been non-functional? [months_non_functional]', (s, a) => a.months_non_functional ?? a.q40_non_func_months ?? ''],
   ['Household Baseline Survey :: Time taken to fetch water (minutes/day) [time_to_fetch_water]', (s, a) => a.time_to_fetch_water ?? a.q41_fetch_time_hrs ?? ''],
-  ['Household Baseline Survey :: What is the distance to the water source (km)? [distance_to_source]', (s, a) => a.distance_to_source ?? a.q42_distance_km ?? ''],
+  ['Household Baseline Survey :: What is the distance to the water source (meters)? [distance_to_source]', (s, a) => a.distance_to_source ?? a.q42_distance_km ?? ''],
   ['Household Baseline Survey :: Who mostly fetches water in the family? [who_fetches_water]', (s, a) => a.who_fetches_water || a.q43_who_fetches || ''],
   ['Household Baseline Survey :: Frequency of fetching water (times/day) [fetching_frequency]', (s, a) => a.fetching_frequency ?? a.q44_fetch_frequency ?? ''],
   ['Household Baseline Survey :: Water consumption (litres/day) [water_consumption_daily]', (s, a) => a.water_consumption_daily ?? a.q45_water_consumption_lpd ?? ''],
