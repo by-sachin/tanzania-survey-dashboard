@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261229g" />
+  <link rel="stylesheet" href="styles.css?v=20261229h" />
 </head>
 <body>
   <!-- Login View -->
@@ -758,15 +758,15 @@
           <form id="an-targets-form" class="an-targets-grid">
             <label class="an-target-box tone-teal">
               <span class="an-tb-head"><span class="an-dot teal"></span>Recce Target</span>
-              <input type="number" id="an-tgt-recce" min="1" max="100000" step="1" required />
+              <input type="number" id="an-tgt-recce" min="0" max="100000" step="1" required />
             </label>
             <label class="an-target-box tone-blue">
               <span class="an-tb-head"><span class="an-dot blue"></span>Baseline Target</span>
-              <input type="number" id="an-tgt-baseline" min="1" max="100000" step="1" required />
+              <input type="number" id="an-tgt-baseline" min="0" max="100000" step="1" required />
             </label>
             <label class="an-target-box tone-purple">
               <span class="an-tb-head"><span class="an-dot purple"></span>Rehab Target</span>
-              <input type="number" id="an-tgt-rehab" min="1" max="100000" step="1" required />
+              <input type="number" id="an-tgt-rehab" min="0" max="100000" step="1" required />
             </label>
             <div class="an-targets-action">
               <button type="submit" class="btn btn-primary">Save &amp; Apply Targets</button>
@@ -1681,6 +1681,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261229g"></script>
+  <script defer src="app.js?v=20261229h"></script>
 </body>
 </html>

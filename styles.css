@@ -5466,6 +5466,7 @@ textarea:focus {
 .an-status-badge.track { background: #f0fdfa; color: #0f766e; }
 .an-status-badge.progress { background: #eff6ff; color: #1d4ed8; }
 .an-status-badge.low { background: #fffbeb; color: #b45309; }
+.an-status-badge.none { background: #f1f5f9; color: #64748b; }
 
 .an-chart-box {
   width: 100%;

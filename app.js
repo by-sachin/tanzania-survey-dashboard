@@ -945,18 +945,20 @@ function renderHomeData(data, publicStats) {
   const activeTargets = activeMode === 'yearly' ? tCfg.yearly : tCfg.monthly;
   const targetLabel = activeMode === 'yearly' ? 'Yearly Target' : 'Monthly Target';
   const setBar = (countId, barId, val, targetVal) => {
-    const t = Math.max(1, Number(targetVal) || 1);
-    const pct = Math.min(100, Math.round((val / t) * 100));
+    const rawT = Number(targetVal);
+    const t = Number.isFinite(rawT) ? Math.max(0, Math.round(rawT)) : 0;
+    const pct = t > 0 ? Math.min(100, Math.round((val / t) * 100)) : 0;
     const cEl = document.getElementById(countId);
     if (cEl) {
       cEl.textContent = `${val.toLocaleString()} / ${t.toLocaleString()}`;
       if (cEl.parentElement) {
-        cEl.parentElement.innerHTML = `<strong id="${countId}">${val.toLocaleString()} / ${t.toLocaleString()}</strong> · ${pct}% (${targetLabel})`;
+        const meta = t > 0 ? `${pct}% (${targetLabel})` : `No target (${targetLabel})`;
+        cEl.parentElement.innerHTML = `<strong id="${countId}">${val.toLocaleString()} / ${t.toLocaleString()}</strong> · ${meta}`;
       }
     }
     const bEl = document.getElementById(barId);
     if (bEl) {
-      const visualPct = val > 0 ? Math.max(4, pct) : 0;
+      const visualPct = t > 0 && val > 0 ? Math.max(4, pct) : 0;
       requestAnimationFrame(() => { bEl.style.width = `${visualPct}%`; });
     }
   };
@@ -1034,6 +1036,12 @@ function defaultTargetConfig() {
   };
 }
 
+function parseNonNegTarget(value, fallback) {
+  if (value === undefined || value === null || String(value).trim() === '') return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : fallback;
+}
+
 function loadTargetConfig() {
   const def = defaultTargetConfig();
   try {
@@ -1043,14 +1051,14 @@ function loadTargetConfig() {
     return {
       mode: parsed.mode === 'yearly' ? 'yearly' : 'monthly',
       monthly: {
-        recce: Math.max(1, Number(parsed.monthly?.recce) || def.monthly.recce),
-        baseline: Math.max(1, Number(parsed.monthly?.baseline) || def.monthly.baseline),
-        rehab: Math.max(1, Number(parsed.monthly?.rehab) || def.monthly.rehab),
+        recce: parseNonNegTarget(parsed.monthly?.recce, def.monthly.recce),
+        baseline: parseNonNegTarget(parsed.monthly?.baseline, def.monthly.baseline),
+        rehab: parseNonNegTarget(parsed.monthly?.rehab, def.monthly.rehab),
       },
       yearly: {
-        recce: Math.max(1, Number(parsed.yearly?.recce) || def.yearly.recce),
-        baseline: Math.max(1, Number(parsed.yearly?.baseline) || def.yearly.baseline),
-        rehab: Math.max(1, Number(parsed.yearly?.rehab) || def.yearly.rehab),
+        recce: parseNonNegTarget(parsed.yearly?.recce, def.yearly.recce),
+        baseline: parseNonNegTarget(parsed.yearly?.baseline, def.yearly.baseline),
+        rehab: parseNonNegTarget(parsed.yearly?.rehab, def.yearly.rehab),
       },
     };
   } catch {
@@ -1129,9 +1137,9 @@ function initAnalyticsControls() {
   document.getElementById('an-targets-form')?.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const cur = loadTargetConfig();
-    const nextRecce = Math.max(1, Math.round(Number(document.getElementById('an-tgt-recce')?.value) || 1));
-    const nextBase = Math.max(1, Math.round(Number(document.getElementById('an-tgt-baseline')?.value) || 1));
-    const nextRehab = Math.max(1, Math.round(Number(document.getElementById('an-tgt-rehab')?.value) || 1));
+    const nextRecce = parseNonNegTarget(document.getElementById('an-tgt-recce')?.value, 0);
+    const nextBase = parseNonNegTarget(document.getElementById('an-tgt-baseline')?.value, 0);
+    const nextRehab = parseNonNegTarget(document.getElementById('an-tgt-rehab')?.value, 0);
     if (cur.mode === 'yearly') {
       cur.yearly = { recce: nextRecce, baseline: nextBase, rehab: nextRehab };
     } else {
@@ -1157,17 +1165,27 @@ function renderAnalyticsRings(actual, targets, modeLabel) {
     { key: 'rehab', label: 'Borehole Rehab', tone: 'purple', color: '#7c3aed', act: actual.rehab, tgt: targets.rehab },
   ];
   host.innerHTML = items.map((it) => {
-    const pctRaw = it.tgt > 0 ? Math.round((it.act / it.tgt) * 100) : 0;
-    const pctRing = Math.min(100, pctRaw);
+    const hasTarget = it.tgt > 0;
+    const pctRaw = hasTarget ? Math.round((it.act / it.tgt) * 100) : 0;
+    const pctRing = hasTarget ? Math.min(100, pctRaw) : 0;
     const offset = circ - (pctRing / 100) * circ;
     const rem = Math.max(0, it.tgt - it.act);
-    const badge = pctRaw >= 100
-      ? { cls: 'met', txt: 'Target Met' }
-      : pctRaw >= 60
-        ? { cls: 'track', txt: 'On Track' }
-        : pctRaw >= 25
-          ? { cls: 'progress', txt: 'In Progress' }
-          : { cls: 'low', txt: 'Needs Push' };
+    const badge = !hasTarget
+      ? { cls: 'none', txt: 'No Target' }
+      : pctRaw >= 100
+        ? { cls: 'met', txt: 'Target Met' }
+        : pctRaw >= 60
+          ? { cls: 'track', txt: 'On Track' }
+          : pctRaw >= 25
+            ? { cls: 'progress', txt: 'In Progress' }
+            : { cls: 'low', txt: 'Needs Push' };
+    const subText = !hasTarget
+      ? `No target set (${modeLabel})`
+      : rem > 0
+        ? `${rem.toLocaleString()} remaining (${modeLabel})`
+        : it.act === it.tgt
+          ? `Target reached (${modeLabel})`
+          : `Exceeded by ${(it.act - it.tgt).toLocaleString()}`;
     return `
       <div class="an-ring-card tone-${it.tone}">
         <div class="an-ring-wrap">
@@ -1176,12 +1194,12 @@ function renderAnalyticsRings(actual, targets, modeLabel) {
             <circle class="an-ring-fg" cx="48" cy="48" r="${r}" stroke="${it.color}"
               stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
           </svg>
-          <div class="an-ring-center">${pctRaw}%</div>
+          <div class="an-ring-center">${hasTarget ? `${pctRaw}%` : '—'}</div>
         </div>
         <div class="an-ring-meta">
           <div class="an-ring-title">${esc(it.label)}</div>
           <div class="an-ring-nums">${it.act.toLocaleString()} <span>/ ${it.tgt.toLocaleString()}</span></div>
-          <div class="an-ring-sub">${rem > 0 ? `${rem.toLocaleString()} remaining (${modeLabel})` : `Exceeded by ${(it.act - it.tgt).toLocaleString()}`}</div>
+          <div class="an-ring-sub">${subText}</div>
           <span class="an-status-badge ${badge.cls}">${badge.txt}</span>
         </div>
       </div>`;
@@ -1218,11 +1236,13 @@ function renderAnalyticsVsChart(actual, targets) {
     const cx = pad.left + slotW * idx + slotW / 2;
     const bw = 36;
     const gap = 8;
-    const tH = Math.max(2, (g.tgt / niceMax) * plotH);
+    const tH = g.tgt > 0 ? Math.max(2, (g.tgt / niceMax) * plotH) : 0;
     const aH = g.act > 0 ? Math.max(3, (g.act / niceMax) * plotH) : 0;
     const tY = pad.top + plotH - tH;
     const aY = pad.top + plotH - aH;
-    bars += `<rect x="${cx - bw - gap / 2}" y="${tY}" width="${bw}" height="${tH}" rx="6" fill="${g.soft}" stroke="${g.color}" stroke-dasharray="4 2" stroke-opacity="0.6" />`;
+    if (tH > 0) {
+      bars += `<rect x="${cx - bw - gap / 2}" y="${tY}" width="${bw}" height="${tH}" rx="6" fill="${g.soft}" stroke="${g.color}" stroke-dasharray="4 2" stroke-opacity="0.6" />`;
+    }
     bars += `<text x="${cx - bw / 2 - gap / 2}" y="${tY - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">${g.tgt}</text>`;
     if (aH > 0) {
       bars += `<rect x="${cx + gap / 2}" y="${aY}" width="${bw}" height="${aH}" rx="6" fill="${g.color}" />`;
