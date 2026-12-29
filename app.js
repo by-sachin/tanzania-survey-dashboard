@@ -2989,26 +2989,21 @@ async function openEditSurveyModal(s, reopenDetail = false) {
     if (cur.fields.length) sections.push(cur);
   }
 
-  const extraEntries = Object.entries(workingAnswers).filter(([k]) => !usedKeys.has(k));
-  if (extraEntries.length) {
-    sections.push({
-      title: sections.length ? 'Additional Recorded Fields' : 'Form Responses',
-      subtitle: 'Extra parameters saved with this submission.',
-      fields: extraEntries.map(([k]) => ({
-        id: k,
-        label: k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-        type: k === 'q1_surveyor_name' ? 'readonly' : 'text',
-      })),
-    });
+  // Keep Survey Editor clean: only display real form sections (hide leaked legacy/extra keys & redundant site/GPS card).
+  if (!sections.length) {
+    const fallbackEntries = Object.entries(workingAnswers).filter(([k]) => !usedKeys.has(k));
+    if (fallbackEntries.length) {
+      sections.push({
+        title: 'Form Responses',
+        subtitle: 'Parameters saved with this submission.',
+        fields: fallbackEntries.map(([k]) => ({
+          id: k,
+          label: k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          type: k === 'q1_surveyor_name' ? 'readonly' : 'text',
+        })),
+      });
+    }
   }
-
-  // Append a concise GPS & Site Metadata section so coordinates remain editable
-  sections.push({
-    title: 'Site & GPS Metadata',
-    subtitle: 'Site name, administrative location, and GPS accuracy parameters.',
-    fields: [],
-    isSiteMeta: true,
-  });
 
   // Hide topbar & other panels; show full-page editor section
   const host = document.getElementById('section-survey-edit');
