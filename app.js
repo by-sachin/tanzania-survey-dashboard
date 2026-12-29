@@ -4822,93 +4822,303 @@ async function openMemberLocationsModal(member) {
       </div>
 
       <div class="member-loc-divider"></div>
-      <div class="modal-section-title" style="margin-top:0;">Assign Local Municipality for ${esc(member.fullName)}</div>
-      <p class="muted small" style="margin:0 0 10px;">Field users can only view, select, and submit Recce &amp; Baseline surveys for boreholes inside their assigned Local Municipalities.</p>
+      <div class="modal-section-title" style="margin-top:0;">Assign Local Municipalities for ${esc(member.fullName)}</div>
+      <p class="muted small" style="margin:0 0 10px;">Select one or multiple Regions, Districts, or Local Municipalities at once. Field users can only view, select, and submit Recce &amp; Baseline surveys inside their assigned Local Municipalities.</p>
       <form id="mloc-form">
-        <div class="grid-2" style="gap:10px;">
-          <label class="field"><span>Region *</span>
-            <select id="mloc-region" required>
-              ${regions.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}
-            </select>
-          </label>
-          <label class="field"><span>District</span>
-            <select id="mloc-district"><option value="">All Districts</option></select>
-          </label>
+        <div class="mloc-grid">
+          <div class="mloc-picker">
+            <div class="mloc-picker-head">
+              <span>Regions <small id="mloc-reg-count">(0)</small></span>
+              <div class="mloc-picker-actions">
+                <button type="button" class="mloc-link-btn" id="mloc-reg-all">All</button>
+                <button type="button" class="mloc-link-btn" id="mloc-reg-clear">Clear</button>
+              </div>
+            </div>
+            <input type="text" class="mloc-search" id="mloc-reg-search" placeholder="Search region..." autocomplete="off" />
+            <div class="mloc-list" id="mloc-reg-list"></div>
+          </div>
+
+          <div class="mloc-picker">
+            <div class="mloc-picker-head">
+              <span>Districts <small id="mloc-dist-count">(0)</small></span>
+              <div class="mloc-picker-actions">
+                <button type="button" class="mloc-link-btn" id="mloc-dist-all">All</button>
+                <button type="button" class="mloc-link-btn" id="mloc-dist-clear">Clear</button>
+              </div>
+            </div>
+            <input type="text" class="mloc-search" id="mloc-dist-search" placeholder="Search district..." autocomplete="off" />
+            <div class="mloc-list" id="mloc-dist-list"></div>
+          </div>
         </div>
-        <div class="grid-2" style="gap:10px;">
-          <label class="field"><span>Local Municipality *</span>
-            <select id="mloc-council"><option value="">All Councils</option></select>
-          </label>
+
+        <div class="mloc-picker" style="margin-top:10px;">
+          <div class="mloc-picker-head">
+            <span>Local Municipalities / Councils <small id="mloc-muni-count">(0)</small></span>
+            <div class="mloc-picker-actions">
+              <button type="button" class="mloc-link-btn" id="mloc-muni-all">Select All</button>
+              <button type="button" class="mloc-link-btn" id="mloc-muni-clear">Clear</button>
+            </div>
+          </div>
+          <input type="text" class="mloc-search" id="mloc-muni-search" placeholder="Search local municipality..." autocomplete="off" />
+          <div class="mloc-list mloc-list-tall" id="mloc-muni-list"></div>
+        </div>
+
+        <div class="mloc-selected-wrap" id="mloc-selected-wrap" style="display:none;">
+          <div class="mloc-selected-label" id="mloc-selected-label">Selected locations</div>
+          <div class="mloc-chips" id="mloc-selected-chips"></div>
+        </div>
+
+        <div class="grid-2" style="gap:10px;margin-top:10px;">
           <label class="field"><span>Ward (Optional)</span>
             <input id="mloc-ward" placeholder="e.g. 01" />
+          </label>
+          <label class="field"><span>Due Date (Optional)</span>
+            <input id="mloc-due" type="date" />
           </label>
         </div>
         <div class="grid-2" style="gap:10px;">
           <label class="field"><span>Specific Borehole (Optional)</span>
             <select id="mloc-borehole">
               <option value="">All matching boreholes</option>
-              ${state.boreholes.map((b) => `<option value="${esc(b.boreholeId)}">${esc(b.boreholeId)} — ${esc(b.name)}</option>`).join('')}
             </select>
           </label>
-          <label class="field"><span>Due Date (Optional)</span>
-            <input id="mloc-due" type="date" />
+          <label class="field"><span>Notes (Optional)</span>
+            <input id="mloc-notes" placeholder="Instructions for ${esc(member.fullName)}" />
           </label>
         </div>
-        <label class="field"><span>Notes (Optional)</span>
-          <input id="mloc-notes" placeholder="Instructions for ${esc(member.fullName)}" />
-        </label>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
           <button type="button" class="btn btn-ghost btn-sm" data-close-modal="quick-modal">Close</button>
-          <button type="submit" class="btn btn-primary btn-sm">Assign Municipality</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="mloc-submit-btn" disabled>Assign Selected (0)</button>
         </div>
       </form>`;
 
-    const regSel = document.getElementById('mloc-region');
-    const distSel = document.getElementById('mloc-district');
-    const councilSel = document.getElementById('mloc-council');
+    const selectedRegions = new Set();
+    const selectedDistricts = new Set(); // "region||district"
+    const selectedMunis = new Set();     // "region||district||localCouncil"
+
+    const regSearchEl = document.getElementById('mloc-reg-search');
+    const distSearchEl = document.getElementById('mloc-dist-search');
+    const muniSearchEl = document.getElementById('mloc-muni-search');
+    const regListEl = document.getElementById('mloc-reg-list');
+    const distListEl = document.getElementById('mloc-dist-list');
+    const muniListEl = document.getElementById('mloc-muni-list');
     const bhSel = document.getElementById('mloc-borehole');
+    const submitBtn = document.getElementById('mloc-submit-btn');
+    const selWrap = document.getElementById('mloc-selected-wrap');
+    const selLabel = document.getElementById('mloc-selected-label');
+    const selChips = document.getElementById('mloc-selected-chips');
 
-    const syncBoreholes = () => {
-      if (!bhSel) return;
-      const reg = regSel.value.trim().toLowerCase();
-      const dist = distSel.value.trim().toLowerCase();
-      const muni = councilSel.value.trim().toLowerCase();
-      const matches = state.boreholes.filter((b) =>
-        (!reg || String(b.province || '').trim().toLowerCase() === reg) &&
-        (!dist || String(b.district || '').trim().toLowerCase() === dist) &&
-        (!muni || String(b.municipality || '').trim().toLowerCase() === muni)
+    const getAvailableDistricts = () => {
+      const seen = new Map();
+      state.tanzaniaCodes.forEach((c) => {
+        if (selectedRegions.size && !selectedRegions.has(c.region)) return;
+        const k = `${c.region}||${c.district}`;
+        if (!seen.has(k)) seen.set(k, { key: k, region: c.region, district: c.district });
+      });
+      return [...seen.values()].sort((a, b) => a.district.localeCompare(b.district) || a.region.localeCompare(b.region));
+    };
+
+    const getAvailableMunis = () => {
+      const seen = new Map();
+      state.tanzaniaCodes.forEach((c) => {
+        if (selectedRegions.size && !selectedRegions.has(c.region)) return;
+        const dKey = `${c.region}||${c.district}`;
+        if (selectedDistricts.size && !selectedDistricts.has(dKey)) return;
+        const k = `${c.region}||${c.district}||${c.localCouncil}`;
+        if (!seen.has(k)) seen.set(k, { key: k, region: c.region, district: c.district, localCouncil: c.localCouncil });
+      });
+      return [...seen.values()].sort((a, b) => a.localCouncil.localeCompare(b.localCouncil) || a.district.localeCompare(b.district));
+    };
+
+    const buildSelectionEntries = () => {
+      if (selectedMunis.size) {
+        return [...selectedMunis].map((k) => {
+          const [region, district, localCouncil] = k.split('||');
+          return { key: k, kind: 'muni', region, district, localCouncil, label: localCouncil };
+        });
+      }
+      if (selectedDistricts.size) {
+        return [...selectedDistricts].map((k) => {
+          const [region, district] = k.split('||');
+          return { key: k, kind: 'dist', region, district, localCouncil: '', label: `${district} (All Councils)` };
+        });
+      }
+      if (selectedRegions.size) {
+        return [...selectedRegions].map((region) => ({
+          key: region, kind: 'reg', region, district: '', localCouncil: '', label: `${region} (All Districts)`,
+        }));
+      }
+      return [];
+    };
+
+    const existingKeys = new Set(
+      memberAsg.map((a) => `${String(a.region || '').trim().toLowerCase()}||${String(a.district || '').trim().toLowerCase()}||${String(a.localCouncil || '').trim().toLowerCase()}||${String(a.boreholeId || '').trim().toLowerCase()}||${String(a.ward || '').trim().toLowerCase()}`)
+    );
+
+    const syncSummaryAndBoreholes = () => {
+      const entries = buildSelectionEntries();
+      const count = entries.length;
+      submitBtn.disabled = count === 0;
+      submitBtn.textContent = count === 1 ? 'Assign Selected (1)' : `Assign Selected (${count})`;
+      document.getElementById('mloc-reg-count').textContent = `(${selectedRegions.size})`;
+      document.getElementById('mloc-dist-count').textContent = `(${selectedDistricts.size})`;
+      document.getElementById('mloc-muni-count').textContent = `(${selectedMunis.size})`;
+
+      if (count > 0) {
+        selWrap.style.display = 'block';
+        selLabel.textContent = `${count} location${count === 1 ? '' : 's'} ready to assign`;
+        selChips.innerHTML = entries.map((en) => `
+          <span class="mloc-chip">
+            <span>${esc(en.label)}</span>
+            <button type="button" class="mloc-chip-x" data-rm-kind="${en.kind}" data-rm-key="${esc(en.key)}" aria-label="Remove">&times;</button>
+          </span>`).join('');
+        selChips.querySelectorAll('[data-rm-key]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const k = btn.dataset.rmKey;
+            const kind = btn.dataset.rmKind;
+            if (kind === 'muni') selectedMunis.delete(k);
+            else if (kind === 'dist') selectedDistricts.delete(k);
+            else selectedRegions.delete(k);
+            renderPickers();
+          });
+        });
+      } else {
+        selWrap.style.display = 'none';
+        selChips.innerHTML = '';
+      }
+
+      if (bhSel) {
+        const matches = state.boreholes.filter((b) => {
+          if (!entries.length) return false;
+          const bReg = String(b.province || '').trim().toLowerCase();
+          const bDist = String(b.district || '').trim().toLowerCase();
+          const bMuni = String(b.municipality || '').trim().toLowerCase();
+          return entries.some((en) =>
+            (!en.region || bReg === en.region.toLowerCase()) &&
+            (!en.district || bDist === en.district.toLowerCase()) &&
+            (!en.localCouncil || bMuni === en.localCouncil.toLowerCase())
+          );
+        });
+        const prev = bhSel.value;
+        bhSel.innerHTML = '<option value="">All matching boreholes</option>' +
+          matches.map((b) => `<option value="${esc(b.boreholeId)}">${esc(b.boreholeId)} — ${esc(b.name)}</option>`).join('');
+        if (matches.some((b) => b.boreholeId === prev)) bhSel.value = prev;
+      }
+    };
+
+    const renderPickers = () => {
+      const rq = regSearchEl.value.trim().toLowerCase();
+      const visRegs = regions.filter((r) => !rq || r.toLowerCase().includes(rq));
+      regListEl.innerHTML = visRegs.length
+        ? visRegs.map((r) => `
+          <label class="mloc-opt">
+            <input type="checkbox" value="${esc(r)}" ${selectedRegions.has(r) ? 'checked' : ''} />
+            <span>${esc(r)}</span>
+          </label>`).join('')
+        : '<div class="mloc-empty">No matching regions</div>';
+      regListEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          if (cb.checked) selectedRegions.add(cb.value);
+          else {
+            selectedRegions.delete(cb.value);
+            [...selectedDistricts].forEach((dk) => { if (dk.startsWith(`${cb.value}||`)) selectedDistricts.delete(dk); });
+            [...selectedMunis].forEach((mk) => { if (mk.startsWith(`${cb.value}||`)) selectedMunis.delete(mk); });
+          }
+          renderPickers();
+        });
+      });
+
+      const availDists = getAvailableDistricts();
+      const availDistKeys = new Set(availDists.map((d) => d.key));
+      [...selectedDistricts].forEach((k) => { if (!availDistKeys.has(k)) selectedDistricts.delete(k); });
+      const dq = distSearchEl.value.trim().toLowerCase();
+      const visDists = availDists.filter((d) => !dq || d.district.toLowerCase().includes(dq) || d.region.toLowerCase().includes(dq));
+      distListEl.innerHTML = visDists.length
+        ? visDists.map((d) => `
+          <label class="mloc-opt">
+            <input type="checkbox" value="${esc(d.key)}" ${selectedDistricts.has(d.key) ? 'checked' : ''} />
+            <span>${esc(d.district)}${selectedRegions.size !== 1 ? ` <small class="muted">· ${esc(d.region)}</small>` : ''}</span>
+          </label>`).join('')
+        : '<div class="mloc-empty">No matching districts</div>';
+      distListEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          if (cb.checked) selectedDistricts.add(cb.value);
+          else {
+            selectedDistricts.delete(cb.value);
+            [...selectedMunis].forEach((mk) => { if (mk.startsWith(`${cb.value}||`)) selectedMunis.delete(mk); });
+          }
+          renderPickers();
+        });
+      });
+
+      const availMunis = getAvailableMunis();
+      const availMuniKeys = new Set(availMunis.map((m) => m.key));
+      [...selectedMunis].forEach((k) => { if (!availMuniKeys.has(k)) selectedMunis.delete(k); });
+      const mq = muniSearchEl.value.trim().toLowerCase();
+      const visMunis = availMunis.filter((m) =>
+        !mq || m.localCouncil.toLowerCase().includes(mq) || m.district.toLowerCase().includes(mq) || m.region.toLowerCase().includes(mq)
       );
-      bhSel.innerHTML = '<option value="">All matching boreholes</option>' +
-        matches.map((b) => `<option value="${esc(b.boreholeId)}">${esc(b.boreholeId)} — ${esc(b.name)}</option>`).join('');
+      muniListEl.innerHTML = visMunis.length
+        ? visMunis.map((m) => {
+            const alreadyAssigned = existingKeys.has(`${m.region.toLowerCase()}||${m.district.toLowerCase()}||${m.localCouncil.toLowerCase()}||||`);
+            return `
+            <label class="mloc-opt ${alreadyAssigned ? 'is-assigned' : ''}">
+              <input type="checkbox" value="${esc(m.key)}" ${selectedMunis.has(m.key) ? 'checked' : ''} />
+              <span>${esc(m.localCouncil)} <small class="muted">· ${esc(m.district)}, ${esc(m.region)}${alreadyAssigned ? ' (Assigned)' : ''}</small></span>
+            </label>`;
+          }).join('')
+        : '<div class="mloc-empty">No matching municipalities</div>';
+      muniListEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          if (cb.checked) selectedMunis.add(cb.value);
+          else selectedMunis.delete(cb.value);
+          syncSummaryAndBoreholes();
+        });
+      });
+
+      syncSummaryAndBoreholes();
     };
 
-    const syncCouncils = () => {
-      const reg = regSel.value;
-      const dist = distSel.value;
-      const councils = [...new Set(
-        state.tanzaniaCodes
-          .filter((c) => c.region === reg && (!dist || c.district === dist))
-          .map((c) => c.localCouncil)
-      )].sort();
-      councilSel.innerHTML = '<option value="">All Councils</option>' +
-        councils.map((lc) => `<option value="${esc(lc)}">${esc(lc)}</option>`).join('');
-      syncBoreholes();
-    };
+    regSearchEl.addEventListener('input', renderPickers);
+    distSearchEl.addEventListener('input', renderPickers);
+    muniSearchEl.addEventListener('input', renderPickers);
 
-    const syncDistricts = () => {
-      const reg = regSel.value;
-      const districts = [...new Set(
-        state.tanzaniaCodes.filter((c) => c.region === reg).map((c) => c.district)
-      )].sort();
-      distSel.innerHTML = '<option value="">All Districts</option>' +
-        districts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
-      syncCouncils();
-    };
+    document.getElementById('mloc-reg-all').addEventListener('click', () => {
+      const rq = regSearchEl.value.trim().toLowerCase();
+      regions.filter((r) => !rq || r.toLowerCase().includes(rq)).forEach((r) => selectedRegions.add(r));
+      renderPickers();
+    });
+    document.getElementById('mloc-reg-clear').addEventListener('click', () => {
+      selectedRegions.clear();
+      selectedDistricts.clear();
+      selectedMunis.clear();
+      renderPickers();
+    });
+    document.getElementById('mloc-dist-all').addEventListener('click', () => {
+      const dq = distSearchEl.value.trim().toLowerCase();
+      getAvailableDistricts()
+        .filter((d) => !dq || d.district.toLowerCase().includes(dq) || d.region.toLowerCase().includes(dq))
+        .forEach((d) => selectedDistricts.add(d.key));
+      renderPickers();
+    });
+    document.getElementById('mloc-dist-clear').addEventListener('click', () => {
+      selectedDistricts.clear();
+      selectedMunis.clear();
+      renderPickers();
+    });
+    document.getElementById('mloc-muni-all').addEventListener('click', () => {
+      const mq = muniSearchEl.value.trim().toLowerCase();
+      getAvailableMunis()
+        .filter((m) => !mq || m.localCouncil.toLowerCase().includes(mq) || m.district.toLowerCase().includes(mq) || m.region.toLowerCase().includes(mq))
+        .forEach((m) => selectedMunis.add(m.key));
+      renderPickers();
+    });
+    document.getElementById('mloc-muni-clear').addEventListener('click', () => {
+      selectedMunis.clear();
+      renderPickers();
+    });
 
-    regSel.addEventListener('change', syncDistricts);
-    distSel.addEventListener('change', syncCouncils);
-    councilSel.addEventListener('change', syncBoreholes);
-    syncDistricts();
+    renderPickers();
 
     document.getElementById('mloc-list').querySelectorAll('[data-mloc-toggle]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -4945,26 +5155,63 @@ async function openMemberLocationsModal(member) {
 
     document.getElementById('mloc-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const entries = buildSelectionEntries();
+      if (!entries.length) {
+        toast('Select at least one Region, District, or Local Municipality.', true);
+        return;
+      }
+      const wardVal = document.getElementById('mloc-ward').value.trim();
+      const bhVal = document.getElementById('mloc-borehole').value;
+      const dueVal = document.getElementById('mloc-due').value;
+      const notesVal = document.getElementById('mloc-notes').value.trim();
+
+      const toCreate = entries.filter((en) => {
+        const dupKey = `${en.region.toLowerCase()}||${en.district.toLowerCase()}||${en.localCouncil.toLowerCase()}||${bhVal.toLowerCase()}||${wardVal.toLowerCase()}`;
+        return !existingKeys.has(dupKey);
+      });
+      const skipped = entries.length - toCreate.length;
+      if (!toCreate.length) {
+        toast('All selected locations are already assigned to this member.');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      let createdCount = 0;
       try {
-        await api('/api/assignments', {
-          method: 'POST',
-          body: JSON.stringify({
-            userId: member.id,
-            projectId: defaultProjectId,
-            region: regSel.value,
-            district: distSel.value,
-            localCouncil: councilSel.value,
-            ward: document.getElementById('mloc-ward').value.trim(),
-            boreholeId: document.getElementById('mloc-borehole').value,
-            dueDate: document.getElementById('mloc-due').value,
-            notes: document.getElementById('mloc-notes').value.trim(),
-          }),
-        });
-        toast(`Location assigned to ${member.fullName}.`);
+        for (let i = 0; i < toCreate.length; i++) {
+          const en = toCreate[i];
+          submitBtn.textContent = `Assigning ${i + 1}/${toCreate.length}...`;
+          await api('/api/assignments', {
+            method: 'POST',
+            body: JSON.stringify({
+              userId: member.id,
+              projectId: defaultProjectId,
+              region: en.region,
+              district: en.district,
+              localCouncil: en.localCouncil,
+              ward: wardVal,
+              boreholeId: bhVal,
+              dueDate: dueVal,
+              notes: notesVal,
+            }),
+          });
+          createdCount++;
+        }
+        toast(
+          `Assigned ${createdCount} location${createdCount === 1 ? '' : 's'} to ${member.fullName}` +
+          (skipped ? ` (${skipped} already assigned skipped).` : '.')
+        );
         await loadTeamMembers();
         renderModalContent();
       } catch (err) {
-        toast(err.message, true);
+        toast(
+          createdCount > 0
+            ? `Assigned ${createdCount}/${toCreate.length} before error: ${err.message}`
+            : err.message,
+          true
+        );
+        if (createdCount > 0) await loadTeamMembers();
+        renderModalContent();
       }
     });
   };
