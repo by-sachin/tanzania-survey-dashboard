@@ -3112,7 +3112,10 @@ async function openEditSurveyModal(s, reopenDetail = false) {
                 </a>
                 <div class="sve-photo-meta">
                   <span class="sve-photo-label">Image ${idx + 1}</span>
-                  <button type="button" class="btn btn-outline btn-xs sve-replace-btn" data-sve-replace-field="${esc(id)}" data-sve-old-url="${esc(u)}">Replace Image</button>
+                  <div class="sve-photo-actions">
+                    <button type="button" class="btn btn-outline btn-xs sve-replace-btn" data-sve-replace-field="${esc(id)}" data-sve-old-url="${esc(u)}">Replace Image</button>
+                    <button type="button" class="btn btn-xs sve-remove-btn" data-sve-delete-field="${esc(id)}" data-sve-del-url="${esc(u)}">Remove</button>
+                  </div>
                 </div>
               </div>`;
           }).join('')}
@@ -3360,6 +3363,48 @@ async function openEditSurveyModal(s, reopenDetail = false) {
           }
         });
         picker.click();
+      });
+    });
+
+    // Remove photo completely from backend (Google Drive Trash + Sheet + Answers JSON)
+    host.querySelectorAll('[data-sve-delete-field]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const fieldId = btn.dataset.sveDeleteField || '';
+        const photoUrl = btn.dataset.sveDelUrl || '';
+        if (!photoUrl) return;
+        if (!confirm('Remove this photo from the survey and move it to Google Drive Trash?')) return;
+        const origLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Removing...';
+        try {
+          const res = await api(`/api/surveys/${encodeURIComponent(s.surveyId)}/delete-photo`, {
+            method: 'POST',
+            body: JSON.stringify({
+              fieldId,
+              photoUrl,
+              surveyType: typeKey,
+            }),
+          });
+          const nextUrls = parseUrlList(workingAnswers[fieldId]).filter((u) => u !== photoUrl);
+          workingAnswers[fieldId] = nextUrls.join('\n');
+          if (Array.isArray(s.photos)) {
+            s.photos = s.photos.filter((p) => p?.url !== photoUrl);
+          }
+          if (res?.survey) {
+            Object.assign(s, res.survey);
+            if (res.survey.answers && res.survey.answers[fieldId] !== undefined) {
+              workingAnswers[fieldId] = res.survey.answers[fieldId];
+            } else {
+              workingAnswers[fieldId] = nextUrls.join('\n');
+            }
+          }
+          toast('Photo removed from backend!');
+          renderEditor();
+        } catch (err) {
+          toast(err.message || 'Could not remove photo.', true);
+          btn.disabled = false;
+          btn.textContent = origLabel;
+        }
       });
     });
 
