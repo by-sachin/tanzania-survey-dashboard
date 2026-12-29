@@ -6608,6 +6608,19 @@ textarea:focus {
   background: #ecfdf5;
   color: #065f46;
 }
+.admin-sec-lock-banner {
+  margin-bottom: 16px;
+}
+.admin-locked-view [data-tgt-delete],
+.admin-locked-view [data-tgt-edit],
+.admin-locked-view #tgt-save-btn,
+.admin-locked-view #adm-add-btn,
+.admin-locked-view #admin-add-btn,
+.admin-locked-view #an-save-targets-btn,
+.admin-locked-view #notif-clear-all,
+.admin-locked-view button[type="submit"] {
+  opacity: 0.55;
+}
 .fb-lock-info {
   display: flex;
   flex-direction: column;

@@ -850,6 +850,7 @@ async function switchSection(section) {
   if (section === 'attendance') await loadAttendance();
   if (section === 'form-builder') await loadFormBuilder();
   if (section === 'boreholes') await loadBoreholes();
+  syncAdminLockBanners();
   if (section === 'admins') await loadAdmins();
   if (section === 'notifications') await loadBroadcastStudio();
   if (section === 'audit-logs') await loadAuditLogs();
@@ -4135,12 +4136,97 @@ function updateFormBuilderLockUI() {
   if (pubBtn) pubBtn.disabled = !unlocked;
 }
 
+const ADMIN_PROTECTED_SECTIONS = ['analytics', 'targets', 'admins', 'notifications', 'audit-logs', 'updates'];
+
+function syncAdminLockBanners() {
+  const unlocked = isFormBuilderUnlocked();
+  ADMIN_PROTECTED_SECTIONS.forEach((secId) => {
+    const host = document.getElementById(`section-${secId}`);
+    if (!host) return;
+    host.classList.toggle('admin-locked-view', !unlocked);
+    let banner = host.querySelector('.admin-sec-lock-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.className = 'fb-lock-banner admin-sec-lock-banner';
+      banner.innerHTML = `
+        <div class="fb-lock-info">
+          <div class="fb-lock-title"></div>
+          <div class="fb-lock-sub"></div>
+        </div>
+        <div class="fb-lock-actions">
+          <button type="button" class="btn btn-primary btn-sm admin-sec-unlock-btn">Unlock Editing</button>
+          <button type="button" class="btn btn-outline btn-sm admin-sec-lock-btn hidden">Lock Now</button>
+        </div>`;
+      banner.querySelector('.admin-sec-unlock-btn')?.addEventListener('click', () => {
+        document.getElementById('fb-unlock-btn')?.click();
+      });
+      banner.querySelector('.admin-sec-lock-btn')?.addEventListener('click', () => lockFormBuilder(true));
+      host.prepend(banner);
+    }
+    banner.classList.toggle('is-locked', !unlocked);
+    banner.classList.toggle('is-unlocked', unlocked);
+    const titleEl = banner.querySelector('.fb-lock-title');
+    const subEl = banner.querySelector('.fb-lock-sub');
+    if (titleEl) titleEl.textContent = unlocked ? 'Editing Unlocked' : 'View-Only Mode (Protected)';
+    if (subEl) {
+      subEl.textContent = unlocked
+        ? 'All Administration modules are unlocked for editing (30 minutes). Click Lock Now when finished.'
+        : 'Everyone can view this module. Enter your dashboard password to edit, add, delete, or change settings.';
+    }
+    banner.querySelector('.admin-sec-unlock-btn')?.classList.toggle('hidden', unlocked);
+    banner.querySelector('.admin-sec-lock-btn')?.classList.toggle('hidden', !unlocked);
+  });
+}
+
+// Intercept mutating actions inside Administration modules while in View-Only Mode
+function bindAdminLockGuard() {
+  if (bindAdminLockGuard._bound) return;
+  bindAdminLockGuard._bound = true;
+
+  const isMutatingTarget = (el) => {
+    if (!el || el.closest('.admin-sec-lock-banner') || el.closest('#form-unlock-modal')) return false;
+    // Always allow read-only / viewing controls
+    if (el.matches('a[download], [download], #tgt-refresh-btn, #an-refresh-btn, #audit-refresh-btn, #adm-refresh-btn, #notif-refresh-btn, #upd-refresh-btn')) return false;
+    if (el.hasAttribute('data-tgt-delete') || el.hasAttribute('data-tgt-edit') || el.hasAttribute('data-delete-id') || el.hasAttribute('data-del-id') || el.hasAttribute('data-remove-id')) return true;
+    if (el.matches('button[type="submit"], #tgt-save-btn, #adm-add-btn, #admin-add-btn, #notif-clear-all, #notif-mark-all-read, #an-save-targets-btn')) return true;
+    const txt = String(el.textContent || '').trim().toLowerCase();
+    const isBtn = el.tagName === 'BUTTON' || (el.tagName === 'A' && el.classList.contains('btn'));
+    if (!isBtn) return false;
+    if (/(refresh|export|download|cancel|close|filter|prev|next|unlock|lock now|view)/.test(txt)) return false;
+    return /^(save|delete|remove|edit|set target|add |create |send|publish|clear all|mark all|broadcast|reset|disable|enable|approve|reject)/.test(txt);
+  };
+
+  document.addEventListener('click', (ev) => {
+    if (isFormBuilderUnlocked()) return;
+    const sec = ev.target?.closest?.(ADMIN_PROTECTED_SECTIONS.map((s) => `#section-${s}`).join(','));
+    if (!sec) return;
+    const btn = ev.target.closest('button, a.btn');
+    if (!btn || !isMutatingTarget(btn)) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    toast('View-Only Mode: Enter your dashboard password to make changes.', true);
+    document.getElementById('fb-unlock-btn')?.click();
+  }, true);
+
+  document.addEventListener('submit', (ev) => {
+    if (isFormBuilderUnlocked()) return;
+    const sec = ev.target?.closest?.(ADMIN_PROTECTED_SECTIONS.map((s) => `#section-${s}`).join(','));
+    if (!sec) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    toast('View-Only Mode: Enter your dashboard password to save changes.', true);
+    document.getElementById('fb-unlock-btn')?.click();
+  }, true);
+}
+bindAdminLockGuard();
+
 function lockFormBuilder(showToast = false) {
   state.formEditToken = '';
   state.formEditExpiresAt = 0;
   updateFormBuilderLockUI();
+  syncAdminLockBanners();
   renderBuilderFields();
-  if (showToast) toast('Form Builder locked back to View-Only mode.');
+  if (showToast) toast('Administration modules locked back to View-Only mode.');
 }
 
 function renderBuilderFields() {
@@ -6164,8 +6250,9 @@ document.getElementById('form-unlock-form')?.addEventListener('submit', async (e
     state.formEditExpiresAt = Date.now() + ((res.expiresInSeconds || 1800) * 1000);
     document.getElementById('form-unlock-modal')?.classList.add('hidden');
     document.getElementById('fb-unlock-password').value = '';
+    syncAdminLockBanners();
     renderBuilderFields();
-    toast('Form Builder unlocked for editing (30 minutes).');
+    toast('Administration modules unlocked for editing (30 minutes).');
   } catch (err) {
     if (errEl) errEl.textContent = err.message || 'Incorrect dashboard password.';
   } finally {
