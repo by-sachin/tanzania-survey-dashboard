@@ -3589,6 +3589,75 @@ function formatExportCell(val) {
   return String(val);
 }
 
+function findPhotoUrlFallback(s, ans, fieldId, hintWord) {
+  const direct = ans[fieldId];
+  if (direct && (Array.isArray(direct) ? direct.length : String(direct).trim())) return direct;
+  if (!Array.isArray(s.photos)) return '';
+  const fLow = String(fieldId || '').toLowerCase();
+  const hLow = String(hintWord || '').toLowerCase();
+  const matched = s.photos
+    .filter((p) => {
+      const ph = `${p?.fieldId || ''} ${p?.fileName || ''}`.toLowerCase();
+      return p?.url && (ph.includes(fLow) || (hLow && ph.includes(hLow)));
+    })
+    .map((p) => p.url);
+  return matched.join('\n');
+}
+
+const BASELINE_EXPORT_SPEC = [
+  ['Borehole ID *', (s) => s.boreholeId || ''],
+  ['GPS Latitude', (s) => s.latitude ?? ''],
+  ['GPS Longitude', (s) => s.longitude ?? ''],
+  ['Survey Done By The Team Member', (s) => s.surveyorName || ''],
+  ['On Which Date The Survey Has Been Done', (s, a) => (a.q32_survey_date || s.submittedAt || '').toString().slice(0, 10)],
+  ['Household Baseline — Basic Details :: Q32. Date of Survey [q32_survey_date]', (s, a) => a.q32_survey_date || (s.submittedAt || '').toString().slice(0, 10)],
+  ['Household Baseline — Basic Details :: Q33. Respondent Name [q33_respondent_name]', (s, a) => a.q33_respondent_name || ''],
+  ['Household Baseline — Basic Details :: Q34. Gender [q34_gender]', (s, a) => a.q34_gender || ''],
+  ['Household Baseline — Basic Details :: Q35. Contact Number [q35_contact_number]', (s, a) => a.q35_contact_number || ''],
+  ['Household Baseline — Basic Details :: Q37. Type of Community [q37_community_type]', (s, a) => a.q37_community_type || ''],
+  ['Household Baseline — Basic Details :: Q38. No. of Household Members [q38_household_members]', (s, a) => a.q38_household_members ?? ''],
+  ['2. Water Source :: Q39. Nearby Primary Drinking Water Source for Household [q39_primary_water_source]', (s, a) => a.q39_primary_water_source || ''],
+  ['2. Water Source :: Q40. Since how many months is the borehole non-functional? [q40_non_func_months]', (s, a) => a.q40_non_func_months ?? ''],
+  ['3. Water Usage :: Q41. Time taken to fetch water (hrs/day) [q41_fetch_time_hrs]', (s, a) => a.q41_fetch_time_hrs ?? ''],
+  ['3. Water Usage :: Q42. Distance to water source (kms) [q42_distance_km]', (s, a) => a.q42_distance_km ?? ''],
+  ['3. Water Usage :: Q43. Who fetches water mostly in family? [q43_who_fetches]', (s, a) => a.q43_who_fetches || ''],
+  ['3. Water Usage :: Q44. Frequency of fetching water (times/day) [q44_fetch_frequency]', (s, a) => a.q44_fetch_frequency ?? ''],
+  ['3. Water Usage :: Q45. Water consumption (litres/day) [q45_water_consumption_lpd]', (s, a) => a.q45_water_consumption_lpd ?? ''],
+  ['4. Boiling Water Behaviour :: Q46. Do you boil water for drinking? [q46_boils_water]', (s, a) => a.q46_boils_water || ''],
+  ['4. Boiling Water Behaviour :: Q47. Type of Stove / Device used for boiling water [q47_stove_type]', (s, a) => a.q47_stove_type || ''],
+  ['4. Boiling Water Behaviour :: Q48. Time spent in boiling water (mins/day) [q48_boiling_time_mins]', (s, a) => a.q48_boiling_time_mins ?? ''],
+  ['4. Boiling Water Behaviour :: Q49. Water boiled (litres/day) [q49_water_boiled_lpd]', (s, a) => a.q49_water_boiled_lpd ?? ''],
+  ['4. Boiling Water Behaviour :: Q50. Fuel type used in stove [q50_fuel_type]', (s, a) => a.q50_fuel_type || ''],
+  ['4. Boiling Water Behaviour :: Q51. Fuel quantity per day (kg) [q51_fuel_qty_kg]', (s, a) => a.q51_fuel_qty_kg ?? ''],
+  ['4. Boiling Water Behaviour :: Q52. Daily fuel cost (currency) [q52_daily_fuel_cost]', (s, a) => a.q52_daily_fuel_cost ?? ''],
+  ['5. Health Impact & Beneficiary Consent :: Q53. Any illness due to water in family? [q53_water_illness]', (s, a) => a.q53_water_illness || ''],
+  ['5. Health Impact & Beneficiary Consent :: Q54. Who mostly gets affected? [q54_affected_members]', (s, a) => a.q54_affected_members || ''],
+  ['5. Health Impact & Beneficiary Consent :: Q55. Common illnesses [q55_common_illnesses]', (s, a) => a.q55_common_illnesses || ''],
+  ['5. Health Impact & Beneficiary Consent :: Q56. Issues faced due to boiling [q56_boiling_issues]', (s, a) => a.q56_boiling_issues || ''],
+  ['5. Health Impact & Beneficiary Consent :: Q57. Any extra medical expenses due to illness? [q57_extra_medical_cost]', (s, a) => a.q57_extra_medical_cost || ''],
+  ['5. Health Impact & Beneficiary Consent :: Q58. Upload stove image (GPS-tagged) [q58_stove_photo]', (s, a) => findPhotoUrlFallback(s, a, 'q58_stove_photo', 'stove')],
+  ['5. Health Impact & Beneficiary Consent :: Q59. Upload photo of Beneficiary (GPS-tagged) [q59_beneficiary_photo]', (s, a) => findPhotoUrlFallback(s, a, 'q59_beneficiary_photo', 'beneficiary')],
+  ['5. Health Impact & Beneficiary Consent :: Q60. Beneficiary Consent [q60_beneficiary_consent]', (s, a) => a.q60_beneficiary_consent ?? ''],
+  ['5. Health Impact & Beneficiary Consent :: Beneficiary Name / Digital Signature [q60_beneficiary_signature]', (s, a) => a.q60_beneficiary_signature || ''],
+  ['Community Representative Baseline Survey :: Q59. Representative Name [cr59_name]', (s, a) => a.cr59_name || ''],
+  ['Community Representative Baseline Survey :: Q60. Role [cr60_role]', (s, a) => a.cr60_role || ''],
+  ['Community Representative Baseline Survey :: Q61. Is the Borehole functional? [cr61_functional]', (s, a) => a.cr61_functional || ''],
+  ['Community Representative Baseline Survey :: Q62. Reason for breakdown of Borehole [cr62_breakdown_reason]', (s, a) => a.cr62_breakdown_reason || ''],
+  ['Community Representative Baseline Survey :: Q63. Is the borehole used for drinking? [cr63_used_for_drinking]', (s, a) => a.cr63_used_for_drinking || ''],
+  ['Community Representative Baseline Survey :: Q64. Total number of Households using borehole [cr64_hh_dependency]', (s, a) => a.cr64_hh_dependency ?? ''],
+  ['Community Representative Baseline Survey :: Q65. Who is mainly responsible for water collection? [cr65_water_collection_resp]', (s, a) => a.cr65_water_collection_resp || ''],
+  ['Community Representative Baseline Survey :: Q66. Any alternative water source nearby? [cr66_alt_source_nearby]', (s, a) => a.cr66_alt_source_nearby || ''],
+  ['Community Representative Baseline Survey :: Q67. Do people boil water before consuming? [cr67_boiling_practice]', (s, a) => a.cr67_boiling_practice || ''],
+  ['Community Representative Baseline Survey :: Q68. Commonly used fuel for boiling water [cr68_common_fuel]', (s, a) => a.cr68_common_fuel || ''],
+  ['Community Representative Baseline Survey :: Q69. Is illness from unsafe water common in the area? [cr69_illness_common]', (s, a) => a.cr69_illness_common || ''],
+  ['Community Representative Baseline Survey :: Q70. Total time to collect water daily (mins) [cr70_collect_time_mins]', (s, a) => a.cr70_collect_time_mins ?? ''],
+  ['Community Representative Baseline Survey :: Q71. Any Water committee exists for maintenance? [cr71_water_committee]', (s, a) => a.cr71_water_committee || ''],
+  ['Community Representative Baseline Survey :: Q72. Any maintenance fee collected? [cr72_maintenance_fee]', (s, a) => a.cr72_maintenance_fee || ''],
+  ['Community Representative Baseline Survey :: Q73. Do you agree for rehabilitation of Borehole? [cr73_agree_rehab]', (s, a) => a.cr73_agree_rehab || ''],
+  ['Community Representative Baseline Survey :: Q74. Can you give consent for carbon project? [cr74_carbon_consent]', (s, a) => a.cr74_carbon_consent || ''],
+  ['Community Representative Baseline Survey :: Q75. Authorized Representative Confirmation & Signature [cr75_agreement_signature]', (s, a) => a.cr75_agreement_signature || ''],
+];
+
 function buildExportTable(surveys) {
   const allRehab = surveys.length > 0 && surveys.every((s) => String(s.surveyType || '').toUpperCase() === 'REHAB');
   if (allRehab) {
@@ -3596,6 +3665,16 @@ function buildExportTable(surveys) {
     const rows = surveys.map((s) => {
       const ans = s.answers && typeof s.answers === 'object' ? s.answers : {};
       return REHAB_EXPORT_SPEC.map(([, getter]) => formatExportCell(getter(s, ans)));
+    });
+    return { headers, rows };
+  }
+
+  const allBaseline = surveys.length > 0 && surveys.every((s) => String(s.surveyType || '').toUpperCase() === 'BASELINE');
+  if (allBaseline) {
+    const headers = BASELINE_EXPORT_SPEC.map(([h]) => h);
+    const rows = surveys.map((s) => {
+      const ans = s.answers && typeof s.answers === 'object' ? s.answers : {};
+      return BASELINE_EXPORT_SPEC.map(([, getter]) => formatExportCell(getter(s, ans)));
     });
     return { headers, rows };
   }
