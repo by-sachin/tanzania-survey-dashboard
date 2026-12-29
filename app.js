@@ -5184,7 +5184,8 @@ async function loadAppUpdates() {
       const res = await api('/api/app/releases');
       releases = res.releases || [];
     }
-    countEl.textContent = `${releases.length} release(s)`;
+    releases = releases.slice(0, 2);
+    countEl.textContent = `${releases.length} release(s) (latest 2 kept)`;
 
     const latest = releases[0] || null;
 
