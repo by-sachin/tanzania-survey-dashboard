@@ -252,17 +252,52 @@ async function loadLoginStats() {
       ? await callAppsScript('publicStats', {}, 'GET')
       : await fetch(apiUrl('/api/public/stats'), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
     if (!stats) return;
-    const fmt = (n) => Number(n || 0).toLocaleString();
-    const elRehab = document.getElementById('login-stat-rehab');
-    const elBh = document.getElementById('login-stat-boreholes');
-    const elSrv = document.getElementById('login-stat-surveys');
-    const elHh = document.getElementById('login-stat-households');
-    if (elRehab) elRehab.textContent = fmt(stats.rehabCompleted);
-    if (elBh) elBh.textContent = fmt(stats.boreholesTracked);
-    if (elSrv) elSrv.textContent = fmt(stats.surveysCompleted);
-    if (elHh) elHh.textContent = fmt(stats.householdsServed);
+    window._lastPublicStats = stats;
+    hmAnimateNumber(document.getElementById('login-stat-rehab'), stats.rehabCompleted, 850);
+    hmAnimateNumber(document.getElementById('login-stat-boreholes'), stats.boreholesTracked, 850);
+    hmAnimateNumber(document.getElementById('login-stat-surveys'), stats.surveysCompleted, 850);
+    hmAnimateNumber(document.getElementById('login-stat-households'), stats.householdsServed, 850);
   } catch {}
 }
+
+// Interactive login UX: password visibility toggle + subtle parallax orbs
+(function bindLoginInteractiveUi() {
+  const passInput = document.getElementById('login-password');
+  const toggleBtn = document.getElementById('login-toggle-pass');
+  if (toggleBtn && passInput) {
+    toggleBtn.addEventListener('click', () => {
+      const showing = passInput.type === 'text';
+      passInput.type = showing ? 'password' : 'text';
+      toggleBtn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+      toggleBtn.setAttribute('title', showing ? 'Show password' : 'Hide password');
+      toggleBtn.innerHTML = showing
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+    });
+  }
+
+  const aside = document.getElementById('login-aside');
+  if (aside && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const orbs = aside.querySelectorAll('.lg-orb');
+    let rafId = 0;
+    aside.addEventListener('pointermove', (ev) => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const rect = aside.getBoundingClientRect();
+        const nx = (ev.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+        const ny = (ev.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+        orbs.forEach((orb, idx) => {
+          const depth = (idx + 1) * 16;
+          orb.style.transform = `translate3d(${(nx * depth).toFixed(1)}px, ${(ny * depth).toFixed(1)}px, 0)`;
+        });
+      });
+    });
+    aside.addEventListener('pointerleave', () => {
+      orbs.forEach((orb) => { orb.style.transform = ''; });
+    });
+  }
+})();
 
 // ----- Auth & Session Idle Timeout -----
 const SESSION_IDLE_MS = 60 * 60 * 1000; // 60 minutes

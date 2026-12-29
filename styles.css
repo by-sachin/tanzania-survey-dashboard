@@ -4916,3 +4916,404 @@ textarea:focus {
   .topbar { padding: 14px 16px; }
   .sidebar { height: auto; position: static; }
 }
+
+/* ============================================================
+   PREMIUM ANIMATED LOGIN SCREEN — OYU GREEN TANZANIA DASHBOARD
+   ============================================================ */
+@keyframes lgShine {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+.lg-reveal {
+  animation: hmFadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.login-screen {
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  background: var(--bg);
+}
+
+.login-aside {
+  position: relative;
+  overflow: hidden;
+  padding: 46px 54px 34px;
+  background: linear-gradient(140deg, #032221 0%, #064e3b 46%, #0f766e 100%);
+  background-size: 200% 200%;
+  animation: hmGradientShift 16s ease infinite;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.lg-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(circle at 30% 40%, #000 0%, transparent 78%);
+  pointer-events: none;
+}
+
+.lg-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(62px);
+  opacity: 0.42;
+  pointer-events: none;
+  transition: transform 0.25s ease-out;
+}
+.lg-orb-1 {
+  width: 340px; height: 340px;
+  background: #14b8a6;
+  top: -110px; right: -40px;
+  animation: hmFloat 10s ease-in-out infinite;
+}
+.lg-orb-2 {
+  width: 280px; height: 280px;
+  background: #2563eb;
+  bottom: -90px; left: -40px;
+  opacity: 0.34;
+  animation: hmFloat 13s ease-in-out infinite reverse;
+}
+.lg-orb-3 {
+  width: 210px; height: 210px;
+  background: #7c3aed;
+  bottom: 18%; right: 12%;
+  opacity: 0.26;
+  animation: hmFloat 11s ease-in-out infinite;
+}
+
+.lg-ripple-bg {
+  position: absolute;
+  top: 72px;
+  right: 72px;
+  width: 240px;
+  height: 240px;
+  pointer-events: none;
+}
+.lg-ripple-bg span {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 140px; height: 140px;
+  border-radius: 50%;
+  border: 1px solid rgba(110, 231, 183, 0.35);
+  animation: hmRipple 5.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.lg-ripple-bg span:nth-child(2) { animation-delay: 1.8s; }
+.lg-ripple-bg span:nth-child(3) { animation-delay: 3.6s; }
+
+.login-hero-inner {
+  max-width: 560px;
+  gap: 28px;
+}
+.login-hero-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.login-hero-logo { height: 64px; }
+
+.lg-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px);
+  color: #f0fdfa;
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+
+.lg-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: rgba(153, 246, 228, 0.9);
+  margin-bottom: 8px;
+}
+.lg-display-title {
+  margin: 0 0 14px !important;
+  font-size: clamp(2.2rem, 3.6vw, 3.15rem) !important;
+  line-height: 1.06 !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.035em !important;
+}
+.lg-lead {
+  color: rgba(240, 253, 250, 0.86) !important;
+  font-size: 0.98rem !important;
+  line-height: 1.62 !important;
+  margin: 0 0 18px !important;
+  max-width: 520px !important;
+}
+.lg-cap-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lg-cap-tags span {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #f0fdfa;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 5px 11px;
+  backdrop-filter: blur(8px);
+}
+
+/* Frosted-Glass Reactive Stat Cards on Login Hero */
+.login-stat-cards {
+  gap: 14px;
+  max-width: 540px;
+}
+.login-stat-card {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 18px !important;
+  padding: 18px 20px !important;
+  box-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.45) !important;
+  transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease !important;
+}
+.login-stat-card:hover {
+  transform: translateY(-4px) scale(1.015) !important;
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(153, 246, 228, 0.42) !important;
+  box-shadow: 0 22px 42px -18px rgba(0, 0, 0, 0.55) !important;
+}
+.lg-sc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.lg-sc-ico {
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+.lg-sc-ico svg { width: 17px; height: 17px; }
+.login-stat-card.tone-purple .lg-sc-ico { background: rgba(167, 139, 250, 0.25); color: #ddd6fe; }
+.login-stat-card.tone-sky .lg-sc-ico { background: rgba(56, 189, 248, 0.25); color: #bae6fd; }
+.login-stat-card.tone-emerald .lg-sc-ico { background: rgba(52, 211, 153, 0.25); color: #a7f3d0; }
+.login-stat-card.tone-amber .lg-sc-ico { background: rgba(251, 191, 36, 0.25); color: #fde68a; }
+.lg-sc-tag {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(240, 253, 250, 0.72);
+}
+.login-stat-val {
+  color: #ffffff !important;
+  font-size: 2rem !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.03em !important;
+}
+.login-stat-lbl {
+  color: rgba(240, 253, 250, 0.8) !important;
+  font-size: 0.8rem !important;
+  font-weight: 500 !important;
+}
+
+.sk-dev-strip {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: rgba(240, 253, 250, 0.72);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lg-sk-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.4);
+}
+.sk-wordmark-img {
+  height: 18px !important;
+  width: auto !important;
+  display: block;
+}
+
+/* Right Sign-In Panel */
+.login-main {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 82% 16%, rgba(20, 184, 166, 0.14), transparent 44%),
+    radial-gradient(circle at 18% 88%, rgba(37, 99, 235, 0.09), transparent 42%),
+    #f1f6f5;
+  padding: 36px;
+}
+.lg-main-bg {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(15, 118, 110, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.login-card {
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+  width: 100%;
+  max-width: 420px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(16px);
+  border: 1px solid #d7e6e3;
+  border-radius: 22px;
+  padding: 34px 32px 26px;
+  box-shadow: 0 26px 56px -22px rgba(4, 47, 46, 0.24), 0 4px 14px -6px rgba(4, 47, 46, 0.08);
+}
+.lg-card-accent {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #042f2e, #0f766e, #14b8a6, #2563eb);
+}
+.lg-logo-glow {
+  width: 48px; height: 48px;
+  border-radius: 14px;
+  background: #f0fdfa;
+  border: 1px solid #ccfbf1;
+  box-shadow: 0 8px 20px -10px rgba(15, 118, 110, 0.55);
+}
+.login-card .brand-row h1 {
+  font-size: 1.32rem;
+  font-weight: 800;
+  color: #042f2e;
+  letter-spacing: -0.025em;
+}
+.login-card .brand-row p {
+  color: #64748b;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.login-card .field span {
+  font-weight: 600;
+  color: #1e293b;
+  font-size: 0.8rem;
+}
+.login-card .field input {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: #f8fafc;
+  border: 1.5px solid #dbe5e3;
+  font-size: 0.9rem;
+}
+.login-card .field input:focus {
+  background: #ffffff;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.14);
+}
+.lg-pass-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.lg-pass-wrap input {
+  width: 100%;
+  padding-right: 44px !important;
+}
+.lg-pass-toggle {
+  position: absolute;
+  right: 6px;
+  width: 34px; height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.lg-pass-toggle:hover { background: #f0fdfa; color: #0f766e; }
+.lg-pass-toggle svg { width: 17px; height: 17px; }
+
+.lg-submit-btn {
+  position: relative;
+  overflow: hidden;
+  height: 46px;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.92rem !important;
+  font-weight: 700 !important;
+  border-radius: 12px !important;
+}
+.lg-submit-btn::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+}
+.lg-submit-btn:hover::after {
+  animation: lgShine 0.8s ease;
+}
+.lg-submit-btn svg {
+  width: 17px; height: 17px;
+  transition: transform 0.18s ease;
+}
+.lg-submit-btn:hover svg { transform: translateX(3px); }
+
+.lg-trust-row {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+.lg-trust-row svg { width: 13px; height: 13px; color: #0f766e; }
+
+.login-card .login-credit {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #eef3f2;
+  background: transparent;
+  box-shadow: none;
+  justify-content: center;
+}
+
+@media (max-width: 1024px) {
+  .login-screen { grid-template-columns: 1fr; }
+  .login-aside { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-reveal, .login-aside, .lg-orb, .lg-ripple-bg span, .lg-submit-btn::after {
+    animation: none !important;
+  }
+}
