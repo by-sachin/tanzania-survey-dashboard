@@ -1793,8 +1793,7 @@ function buildSurveyQuery() {
   const search = document.getElementById('srv-search').value.trim();
   if (search) qs.set('search', search);
   const pairs = [
-    ['approvalStatus', 'srv-approval'],
-    ['syncStatus', 'srv-status'],
+    ['approvalStatus', 'srv-status'],
     ['province', 'srv-province'],
     ['district', 'srv-district'],
     ['municipality', 'srv-council'],
@@ -1846,7 +1845,7 @@ async function loadSurveys() {
   rows = rows.filter((s) => {
     if (typeFilter && String(s.surveyType || '').toUpperCase() !== typeFilter) return false;
     if (approvalFilter && String(s.approvalStatus || 'pending').toLowerCase() !== approvalFilter) return false;
-    if (statusFilter && String(s.syncStatus || 'synced').toLowerCase() !== statusFilter) return false;
+    if (statusFilter && String(s.approvalStatus || 'pending').toLowerCase() !== statusFilter) return false;
     if (assigneeFilter && String(s.assignedTo || '').trim().toLowerCase() !== assigneeFilter) return false;
 
     const sReg = String(s.province || s.answers?.province || '').trim().toLowerCase();
