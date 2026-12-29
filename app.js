@@ -7215,6 +7215,22 @@ function populateTargetSurveyorDropdowns(members) {
   }
 }
 
+function mergedTargetMembers(apiMembers) {
+  const byId = new Map();
+  const add = (u) => {
+    if (!u || !u.id) return;
+    if (String(u.role || '').toLowerCase() === 'admin') return;
+    if (u.active === false) return;
+    const id = String(u.id);
+    const fullName = String(u.fullName || u.username || u.email || id).trim();
+    if (!fullName) return;
+    if (!byId.has(id)) byId.set(id, { id, fullName });
+  };
+  (apiMembers || []).forEach(add);
+  (state.users || []).forEach(add);
+  return Array.from(byId.values()).sort((a, b) => a.fullName.localeCompare(b.fullName));
+}
+
 function renderTargets(data) {
   const t = data?.totals || {};
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -7230,7 +7246,7 @@ function renderTargets(data) {
   set('tgt-kpi-baseline-pct', bPct === null ? 'No target set' : `${bPct}% achieved`);
   set('tgt-kpi-rehab-pct', hPct === null ? 'No target set' : `${hPct}% achieved`);
 
-  populateTargetSurveyorDropdowns(data?.members || []);
+  populateTargetSurveyorDropdowns(mergedTargetMembers(data?.members));
 
   const assigned = data?.targets || [];
   const unassigned = data?.unassignedMembers || [];
@@ -7267,6 +7283,12 @@ function renderTargets(data) {
 
 async function loadTargets() {
   initTargetsControls();
+  // Immediately populate surveyor dropdowns from cached/reference users so they are never empty.
+  if (!state.users?.length) {
+    try { await loadReferenceData(); } catch {}
+  }
+  populateTargetSurveyorDropdowns(mergedTargetMembers(_tgtState.data?.members));
+
   const month = document.getElementById('tgt-filter-month')?.value || currentMonthIso();
   const userId = document.getElementById('tgt-filter-user')?.value || '';
   const qs = new URLSearchParams({ month });
@@ -7276,6 +7298,7 @@ async function loadTargets() {
     _tgtState.data = data;
     renderTargets(data);
   } catch (err) {
+    populateTargetSurveyorDropdowns(mergedTargetMembers([]));
     const tbody = document.getElementById('tgt-table-body');
     if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:#b91c1c;">${esc(err.message || 'Targets endpoint unavailable. Redeploy Code.gs to enable.')}</td></tr>`;
     toast(err.message || 'Could not load targets.', true);
