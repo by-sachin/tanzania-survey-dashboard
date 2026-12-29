@@ -2979,7 +2979,7 @@ async function openEditSurveyModal(s, reopenDetail = false) {
           subtitle: f.description || `Edit parameters recorded under ${f.label || 'this section'}.`,
           fields: [],
         };
-      } else if (f.type === 'photo' || f.type === 'signature') {
+      } else if (f.type === 'signature') {
         usedKeys.add(f.id);
       } else {
         usedKeys.add(f.id);
@@ -3092,6 +3092,34 @@ async function openEditSurveyModal(s, reopenDetail = false) {
           <input type="checkbox" data-edit-ans="${esc(id)}" data-edit-type="boolean" ${checked ? 'checked' : ''} />
           <span>Confirmed / Yes</span>
         </label>`;
+    } else if (field.type === 'photo') {
+      const urls = parseUrlList(rawVal);
+      if (!urls.length && Array.isArray(s.photos)) {
+        const fidLow = String(id || '').toLowerCase();
+        s.photos.forEach((p) => {
+          const pHint = `${p?.fieldId || ''} ${p?.fileName || ''}`.toLowerCase();
+          if (p?.url && (pHint.includes(fidLow) || (fidLow.includes('front') && pHint.includes('front')) || (fidLow.includes('additional') && pHint.includes('additional')))) {
+            if (!urls.includes(p.url)) urls.push(p.url);
+          }
+        });
+      }
+      ctrl = `
+        <div class="sve-photo-list" data-sve-photo-field="${esc(id)}">
+          ${urls.map((u, idx) => {
+            const disp = getPhotoDisplayUrls(u);
+            return `
+              <div class="sve-photo-item">
+                <a href="${esc(disp.open)}" target="_blank" rel="noopener noreferrer" class="sve-photo-link">
+                  <img class="sve-photo-thumb" src="${esc(disp.primary)}" data-fb1="${esc(disp.fb1 || '')}" data-fb2="${esc(disp.fb2 || '')}" alt="Photo ${idx + 1}" />
+                </a>
+                <div class="sve-photo-meta">
+                  <span class="sve-photo-label">Image ${idx + 1}</span>
+                  <button type="button" class="btn btn-outline btn-xs sve-replace-btn" data-sve-replace-field="${esc(id)}" data-sve-old-url="${esc(u)}">Replace Image</button>
+                </div>
+              </div>`;
+          }).join('')}
+          <button type="button" class="btn btn-secondary btn-xs sve-add-photo-btn" data-sve-replace-field="${esc(id)}" data-sve-old-url="">+ Upload New Photo</button>
+        </div>`;
     } else {
       ctrl = `<input type="text" data-edit-ans="${esc(id)}" data-edit-type="text" value="${esc(strVal)}" />`;
     }
@@ -3248,6 +3276,89 @@ async function openEditSurveyModal(s, reopenDetail = false) {
           </div>`;
       }).join('')}
     `;
+
+    attachDriveImageFallbacks(host);
+
+    // Replace or upload photo directly to backend (Google Drive + Sheets + Answers JSON)
+    host.querySelectorAll('[data-sve-replace-field]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fieldId = btn.dataset.sveReplaceField || '';
+        const oldUrl = btn.dataset.sveOldUrl || '';
+        const picker = document.createElement('input');
+        picker.type = 'file';
+        picker.accept = 'image/jpeg,image/png,image/webp';
+        picker.addEventListener('change', async () => {
+          const file = picker.files?.[0];
+          if (!file) return;
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+            toast('Only JPEG, PNG, and WebP images are supported.', true);
+            return;
+          }
+          if (file.size > 12 * 1024 * 1024) {
+            toast('Image must be 12 MB or smaller.', true);
+            return;
+          }
+          const origLabel = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = 'Uploading…';
+          try {
+            captureLiveInputs();
+            const b64 = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                const res = String(reader.result || '');
+                resolve(res.includes(',') ? res.split(',')[1] : res);
+              };
+              reader.onerror = () => reject(new Error('Could not read selected image.'));
+              reader.readAsDataURL(file);
+            });
+            const res = await api(`/api/surveys/${encodeURIComponent(s.surveyId)}/replace-photo`, {
+              method: 'POST',
+              body: JSON.stringify({
+                fieldId,
+                oldUrl,
+                fileName: file.name || 'photo.jpg',
+                contentType: file.type,
+                base64Data: b64,
+                surveyType: typeKey,
+              }),
+            });
+            const newUrl = res?.newUrl || '';
+            if (newUrl) {
+              const prevUrls = parseUrlList(workingAnswers[fieldId]);
+              if (oldUrl) {
+                const nextUrls = prevUrls.map((u) => (u === oldUrl ? newUrl : u));
+                if (!nextUrls.includes(newUrl)) nextUrls.push(newUrl);
+                workingAnswers[fieldId] = nextUrls.join('\n');
+                if (Array.isArray(s.photos)) {
+                  const pIdx = s.photos.findIndex((p) => p?.url === oldUrl);
+                  if (pIdx >= 0) s.photos[pIdx] = { ...s.photos[pIdx], url: newUrl, fileName: file.name };
+                  else s.photos.push({ fieldId, fileName: file.name, url: newUrl });
+                }
+              } else {
+                prevUrls.push(newUrl);
+                workingAnswers[fieldId] = prevUrls.join('\n');
+                if (!Array.isArray(s.photos)) s.photos = [];
+                s.photos.push({ fieldId, fileName: file.name, url: newUrl });
+              }
+              if (res?.survey) {
+                Object.assign(s, res.survey);
+                if (res.survey.answers && res.survey.answers[fieldId] !== undefined) {
+                  workingAnswers[fieldId] = res.survey.answers[fieldId];
+                }
+              }
+            }
+            toast(oldUrl ? 'Image replaced and updated on backend!' : 'New image uploaded and saved on backend!');
+            renderEditor();
+          } catch (err) {
+            toast(err.message || 'Image replacement failed.', true);
+            btn.disabled = false;
+            btn.textContent = origLabel;
+          }
+        });
+        picker.click();
+      });
+    });
 
     document.getElementById('sve-back-btn')?.addEventListener('click', () => exitEditor());
     document.getElementById('sve-cancel-btn')?.addEventListener('click', () => exitEditor());
