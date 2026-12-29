@@ -1489,6 +1489,49 @@ async function loadOverview() {
 }
 
 function renderOverviewData(data) {
+  const allSurveys = Array.isArray(state.overviewSurveys) ? state.overviewSurveys : [];
+  const localDayKey = (raw) => {
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) {
+      const m = String(raw).match(/^(\d{4}-\d{2}-\d{2})/);
+      return m ? m[1] : '';
+    }
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const todayKey = localDayKey(Date.now());
+
+  // Compute live today counts, 14-day dailyActivity, and active team from real surveys
+  let liveTodayRecce = 0;
+  let liveTodayBase = 0;
+  let liveTodayRehab = 0;
+  const dayBuckets = new Map();
+  for (let i = 13; i >= 0; i--) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() - i);
+    const k = localDayKey(dt);
+    dayBuckets.set(k, { date: k, recce: 0, baseline: 0, rehab: 0, total: 0 });
+  }
+  const activeSurveyorNames = new Set();
+  allSurveys.forEach((sv) => {
+    const t = String(sv.surveyType || 'RECCE').toUpperCase();
+    const k = localDayKey(sv.submittedAt || sv.createdAt || '');
+    if (sv.surveyorName) activeSurveyorNames.add(String(sv.surveyorName).trim().toLowerCase());
+    if (k === todayKey) {
+      if (t === 'BASELINE') liveTodayBase++;
+      else if (t === 'REHAB') liveTodayRehab++;
+      else liveTodayRecce++;
+    }
+    if (k && dayBuckets.has(k)) {
+      const b = dayBuckets.get(k);
+      if (t === 'BASELINE') b.baseline++;
+      else if (t === 'REHAB') b.rehab++;
+      else b.recce++;
+      b.total++;
+    }
+  });
+  const liveActiveTeam = (state.users || []).filter((u) => String(u.role || '').toLowerCase() !== 'admin' && u.active !== false).length || activeSurveyorNames.size;
+
   const s = {
     totalSurveys: 0,
     totalRecce: 0,
@@ -1503,6 +1546,13 @@ function renderOverviewData(data) {
     openConflicts: 0,
     ...(data.summary || {}),
   };
+  if (allSurveys.length) {
+    s.todayRecce = liveTodayRecce;
+    s.todayBaseline = liveTodayBase;
+    s.todayRehab = liveTodayRehab;
+    if (!s.activeSurveyors) s.activeSurveyors = liveActiveTeam;
+  }
+
   const bh = data.boreholeHealth || { total: state.boreholes.length, active: 0, needsRepair: 0, inactive: 0 };
   const syncH = data.syncHealth || {
     synced: s.syncedCount ?? s.totalSurveys,
@@ -1520,7 +1570,9 @@ function renderOverviewData(data) {
     updatedEl.innerHTML = `<span class="ov-live-dot"></span>Live · ${hh}:${mm}`;
   }
 
-  const daily = data.dailyActivity || [];
+  const daily = (Array.isArray(data.dailyActivity) && data.dailyActivity.length)
+    ? data.dailyActivity
+    : Array.from(dayBuckets.values());
   const totalSeries = daily.map((d) => d.total);
   const recceSeries = daily.map((d) => d.recce || 0);
   const baseSeries = daily.map((d) => d.baseline || 0);
