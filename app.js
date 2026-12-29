@@ -1874,7 +1874,8 @@ async function loadSurveys() {
   });
 
   state.surveys = rows;
-  document.getElementById('surveys-count').textContent = `${rows.length} survey${rows.length === 1 ? '' : 's'}`;
+  const srvCountEl = document.getElementById('surveys-count');
+  if (srvCountEl) srvCountEl.textContent = `${rows.length} survey${rows.length === 1 ? '' : 's'}`;
 
   const filterKey = `${qs.toString()}|${document.getElementById('srv-search')?.value || ''}`;
   if (state.srvFilterKey !== filterKey) {
@@ -1930,7 +1931,7 @@ function renderSurveysPage() {
   if (prevBtn) prevBtn.disabled = state.srvPage <= 1;
   if (nextBtn) nextBtn.disabled = state.srvPage >= totalPages;
   if (countEl) {
-    countEl.textContent = `${startIdx + 1}–${endIdx} of ${rows.length} survey${rows.length === 1 ? '' : 's'} (Page ${state.srvPage} / ${totalPages})`;
+    countEl.textContent = `${startIdx + 1}–${endIdx} of ${rows.length} survey${rows.length === 1 ? '' : 's'}`;
   }
 
   tbody.innerHTML = pageRows
