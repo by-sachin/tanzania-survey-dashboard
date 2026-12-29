@@ -6671,12 +6671,73 @@ async function renderAttendanceMapAndTimeline(detail) {
 
 async function selectAttendanceDay(attId) {
   _attState.selectedAttId = attId;
-  document.querySelectorAll('#att-table-body tr').forEach((tr) => tr.classList.toggle('att-row-active', tr.dataset.attId === attId));
+  const myDetailSeq = (_attState.detailSeq = (_attState.detailSeq || 0) + 1);
+  // Cancel any in-flight OSRM route drawing from the previous member immediately
+  _attState.renderSeq = (_attState.renderSeq || 0) + 1;
+
+  document.querySelectorAll('#att-table-body tr, #att-history-body tr').forEach((tr) => {
+    tr.classList.toggle('att-row-active', tr.dataset.attId === attId);
+  });
+
+  // Lookup member name & date right away for crisp loading headers
+  const pool = (_attState.data?.records || []).concat(_attState.data?.historyAll || []);
+  const rowMeta = pool.find((r) => String(r.id) === String(attId));
+  const mName = rowMeta?.memberName || 'Field Member';
+  const mDate = rowMeta?.attendanceDate || '';
+
+  const mapTitle = document.getElementById('att-map-title');
+  const mapSub = document.getElementById('att-map-sub');
+  const mapLoader = document.getElementById('att-map-loading');
+  const mapLoaderTitle = document.getElementById('att-map-loading-title');
+  const tlTitle = document.getElementById('att-tl-title');
+  const tlSub = document.getElementById('att-tl-sub');
+  const tlCount = document.getElementById('att-tl-count');
+  const tlHost = document.getElementById('att-timeline');
+  const legsPanel = document.getElementById('att-legs-panel');
+
+  // Clear previous member's route & segments immediately so stale data is NEVER shown
+  if (_attState.routeLayer) _attState.routeLayer.clearLayers();
+  if (legsPanel) { legsPanel.classList.add('hidden'); legsPanel.innerHTML = ''; }
+  if (mapTitle) mapTitle.textContent = `${mName} — Loading GPS Route…`;
+  if (mapSub) mapSub.textContent = `${mDate ? mDate + ' · ' : ''}Fetching attendance locations & route…`;
+  if (mapLoaderTitle) mapLoaderTitle.textContent = `Loading ${mName}…`;
+  if (mapLoader) mapLoader.classList.remove('hidden');
+
+  if (tlTitle) tlTitle.textContent = `Activity Timeline — ${mName}`;
+  if (tlSub) tlSub.textContent = `${mDate ? mDate + ' · ' : ''}Syncing chronological events…`;
+  if (tlCount) tlCount.textContent = 'Loading…';
+  if (tlHost) {
+    tlHost.innerHTML = `
+      <div class="att-tl-loading" aria-live="polite">
+        <div class="att-tl-loading-head">
+          <div class="att-loader-ring"></div>
+          <div>
+            <div class="att-loader-title">Loading ${esc(mName)}</div>
+            <div class="att-loader-sub">${mDate ? esc(mDate) + ' · ' : ''}Fetching visits, surveys &amp; timestamps…</div>
+          </div>
+        </div>
+        ${[1, 2, 3, 4].map(() => `
+          <div class="att-tl-skel-row">
+            <div class="att-skel att-skel-time"></div>
+            <div class="att-skel att-skel-dot"></div>
+            <div class="att-skel att-skel-card"></div>
+          </div>`).join('')}
+      </div>`;
+  }
+
   try {
     const detail = await api(`/api/attendance/${encodeURIComponent(attId)}/detail`);
+    if (myDetailSeq !== _attState.detailSeq) return; // user clicked another row meanwhile
     _attState.selectedDetail = detail;
+    if (mapLoader) mapLoader.classList.add('hidden');
     renderAttendanceMapAndTimeline(detail);
   } catch (err) {
+    if (myDetailSeq !== _attState.detailSeq) return;
+    if (mapLoader) mapLoader.classList.add('hidden');
+    if (tlHost) {
+      tlHost.innerHTML = `<div class="muted small" style="padding:20px 0;text-align:center;color:#b91c1c;">${esc(err.message || 'Could not load activity timeline.')}</div>`;
+    }
+    if (tlCount) tlCount.textContent = 'Error';
     toast(err.message || 'Could not load attendance route.', true);
   }
 }

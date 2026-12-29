@@ -6322,5 +6322,96 @@ textarea:focus {
   .sve-row { grid-template-columns: 1fr; gap: 6px; }
 }
 
+/* ================================================================
+   Attendance Map & Activity Timeline Cool Loading Screen
+   ================================================================ */
+.att-map-wrap {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.att-map-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 450;
+  background: rgba(240, 253, 250, 0.84);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 20px;
+}
+.att-map-loading.hidden { display: none; }
+
+.att-loader-ring {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 3.5px solid rgba(15, 118, 110, 0.16);
+  border-top-color: #0f766e;
+  border-right-color: #14b8a6;
+  animation: attSpin 0.78s linear infinite;
+  box-shadow: 0 0 22px -4px rgba(20, 184, 166, 0.45);
+}
+.att-loader-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #042f2e;
+}
+.att-loader-sub {
+  font-size: 0.76rem;
+  color: #475569;
+  font-weight: 500;
+}
+
+.att-tl-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 4px;
+}
+.att-tl-loading-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f0fdfa 0%, #ecfdf5 100%);
+  border: 1px solid #99f6e4;
+}
+.att-tl-loading-head .att-loader-ring {
+  width: 24px;
+  height: 24px;
+  border-width: 2.5px;
+  flex-shrink: 0;
+}
+.att-tl-skel-row {
+  display: grid;
+  grid-template-columns: 62px 18px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.att-skel {
+  border-radius: 8px;
+  background: linear-gradient(90deg, #eef2f6 25%, #e0f2f1 50%, #eef2f6 75%);
+  background-size: 200% 100%;
+  animation: attShimmer 1.25s ease-in-out infinite;
+}
+.att-skel-time { height: 12px; }
+.att-skel-dot { width: 12px; height: 12px; border-radius: 999px; justify-self: center; }
+.att-skel-card { height: 56px; border-radius: 10px; }
+
+@keyframes attSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes attShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+
 
 
