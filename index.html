@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261230b" />
+  <link rel="stylesheet" href="styles.css?v=20261230f" />
 </head>
 <body>
   <!-- Login View -->
@@ -1363,6 +1363,17 @@
           <button id="builder-publish-btn" class="btn btn-primary btn-sm">Publish Version</button>
         </div>
 
+        <div id="fb-lock-banner" class="fb-lock-banner is-locked">
+          <div class="fb-lock-info">
+            <strong id="fb-lock-title">View-Only Mode (Protected)</strong>
+            <span id="fb-lock-sub">Everyone can view Recce, Baseline, and Rehab forms. Enter your dashboard password to edit or publish changes.</span>
+          </div>
+          <div class="fb-lock-actions">
+            <button type="button" id="fb-unlock-btn" class="btn btn-primary btn-sm">Unlock Editing</button>
+            <button type="button" id="fb-lock-btn" class="btn btn-outline btn-sm hidden">Lock Now</button>
+          </div>
+        </div>
+
         <div class="card">
           <p class="muted small" style="margin-top:0;">
             Publishing creates a new immutable version. Previously submitted surveys preserve their original schema version while mobile devices pull the latest active version automatically.
@@ -1883,10 +1894,35 @@
     </div>
   </div>
 
+  <!-- Form Builder Unlock Modal -->
+  <div id="form-unlock-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal="form-unlock-modal"></div>
+    <div class="modal-dialog" style="max-width:420px;">
+      <div class="modal-header">
+        <h3>Unlock Form Builder</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="form-unlock-modal">Close</button>
+      </div>
+      <form id="form-unlock-form" class="modal-body">
+        <p class="muted small" style="margin-top:0;">
+          Enter your dashboard password to unlock editing and publishing for Recce, Baseline, and Rehab forms for 30 minutes.
+        </p>
+        <label class="field">
+          <span>Dashboard Password</span>
+          <input id="fb-unlock-password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+        </label>
+        <div id="fb-unlock-error" class="small" style="color:#b91c1c;min-height:18px;margin-top:6px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="btn btn-ghost btn-sm" data-close-modal="form-unlock-modal">Cancel</button>
+          <button type="submit" id="fb-unlock-submit" class="btn btn-primary btn-sm">Unlock Editing</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261230e"></script>
+  <script defer src="app.js?v=20261230f"></script>
 </body>
 </html>

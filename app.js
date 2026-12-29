@@ -31,6 +31,8 @@ const state = {
   notifPollTimer: null,
   notifPollInFlight: false,
   lastNotifPollAt: 0,
+  formEditToken: '',
+  formEditExpiresAt: 0,
   lastRefLoadedAt: 0,
   activeSurveyDetail: null,
   activeSurveySectionKey: null,
@@ -338,6 +340,8 @@ function logout() {
   }
   state.token = '';
   state.user = null;
+  state.formEditToken = '';
+  state.formEditExpiresAt = 0;
   state.notifications = [];
   state.unreadNotifications = 0;
   state.notifSeenIds = new Set();
@@ -3590,12 +3594,53 @@ async function loadFormBuilder() {
   renderBuilderFields();
 }
 
+function isFormBuilderUnlocked() {
+  return Boolean(state.formEditToken && Date.now() < state.formEditExpiresAt);
+}
+
+function updateFormBuilderLockUI() {
+  const unlocked = isFormBuilderUnlocked();
+  const banner = document.getElementById('fb-lock-banner');
+  const title = document.getElementById('fb-lock-title');
+  const sub = document.getElementById('fb-lock-sub');
+  const unlockBtn = document.getElementById('fb-unlock-btn');
+  const lockBtn = document.getElementById('fb-lock-btn');
+  const addBtn = document.getElementById('builder-add-field');
+  const pubBtn = document.getElementById('builder-publish-btn');
+
+  if (banner) {
+    banner.classList.toggle('is-locked', !unlocked);
+    banner.classList.toggle('is-unlocked', unlocked);
+  }
+  if (title) title.textContent = unlocked ? 'Editing Unlocked' : 'View-Only Mode (Protected)';
+  if (sub) {
+    sub.textContent = unlocked
+      ? 'You can edit questions and publish new Recce, Baseline, and Rehab versions. Click Lock Now when finished.'
+      : 'Everyone can view Recce, Baseline, and Rehab forms. Enter your dashboard password to edit or publish changes.';
+  }
+  unlockBtn?.classList.toggle('hidden', unlocked);
+  lockBtn?.classList.toggle('hidden', !unlocked);
+  if (addBtn) addBtn.disabled = !unlocked;
+  if (pubBtn) pubBtn.disabled = !unlocked;
+}
+
+function lockFormBuilder(showToast = false) {
+  state.formEditToken = '';
+  state.formEditExpiresAt = 0;
+  updateFormBuilderLockUI();
+  renderBuilderFields();
+  if (showToast) toast('Form Builder locked back to View-Only mode.');
+}
+
 function renderBuilderFields() {
+  updateFormBuilderLockUI();
+  const unlocked = isFormBuilderUnlocked();
+  const dis = unlocked ? '' : 'disabled';
   const types = ['section', 'readonly', 'text', 'textarea', 'number', 'date', 'dropdown', 'multiselect', 'photo', 'signature', 'consent'];
   const container = document.getElementById('builder-fields-list');
   if (!container) return;
   if (!state.builderFields.length) {
-    container.innerHTML = '<div class="muted small" style="padding:24px;text-align:center;">No questions yet. Click <strong>Add Question</strong> to start building this form.</div>';
+    container.innerHTML = '<div class="muted small" style="padding:24px;text-align:center;">No questions yet. Unlock editing and click <strong>Add Question</strong> to start building this form.</div>';
     return;
   }
   container.innerHTML = state.builderFields
@@ -3604,38 +3649,40 @@ function renderBuilderFields() {
       const showPhoto = f.type === 'photo';
       const hasComplexRule = f.showIf && (Array.isArray(f.showIf.all) || Array.isArray(f.showIf.any));
       const hasCascade = Boolean(f.dependsOn && f.optionsMap);
-      return `<div class="builder-item" data-idx="${idx}">
+      return `<div class="builder-item${unlocked ? '' : ' is-locked'}" data-idx="${idx}">
         <div>
           <div class="builder-grid">
-            <input type="text" data-k="label" value="${esc(f.label || '')}" placeholder="Question label" />
-            <input type="text" data-k="id" value="${esc(f.id || '')}" placeholder="field_id" />
-            <select data-k="type">${types.map((t) => `<option value="${t}" ${f.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <input type="text" data-k="label" value="${esc(f.label || '')}" placeholder="Question label" ${dis} />
+            <input type="text" data-k="id" value="${esc(f.id || '')}" placeholder="field_id" ${dis} />
+            <select data-k="type" ${dis}>${types.map((t) => `<option value="${t}" ${f.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
             <label style="display:flex;align-items:center;gap:6px;font-size:0.81rem;color:var(--text-secondary);">
-              <input type="checkbox" data-k="required" ${f.required ? 'checked' : ''} /> Mandatory
+              <input type="checkbox" data-k="required" ${f.required ? 'checked' : ''} ${dis} /> Mandatory
             </label>
           </div>
           <div class="builder-sub">
             ${showOpts
               ? (hasCascade
                 ? `<span class="muted small" style="align-self:center;">Dynamic options linked to <code>${esc(f.dependsOn)}</code> (preserved)</span>`
-                : `<input type="text" data-k="options" value="${esc((f.options || []).join(', '))}" placeholder="Options (comma-separated)" />`)
+                : `<input type="text" data-k="options" value="${esc((f.options || []).join(', '))}" placeholder="Options (comma-separated)" ${dis} />`)
               : showPhoto
-                ? `<input type="number" data-k="minPhotos" value="${f.minPhotos ?? 1}" min="0" max="10" placeholder="Min photos" />`
+                ? `<input type="number" data-k="minPhotos" value="${f.minPhotos ?? 1}" min="0" max="10" placeholder="Min photos" ${dis} />`
                 : `<span class="muted small" style="align-self:center;">Standard ${esc(f.type)} field</span>`}
             ${hasComplexRule
               ? `<span class="muted small" style="align-self:center;grid-column:span 2;">Complex conditional rule preserved automatically</span>`
-              : `<input type="text" data-k="showIfField" value="${esc(f.showIf?.fieldId || '')}" placeholder="Show if field_id (optional)" />
-                 <input type="text" data-k="showIfValue" value="${esc(f.showIf?.value || '')}" placeholder="Equals value" />`}
+              : `<input type="text" data-k="showIfField" value="${esc(f.showIf?.fieldId || '')}" placeholder="Show if field_id (optional)" ${dis} />
+                 <input type="text" data-k="showIfValue" value="${esc(f.showIf?.value || '')}" placeholder="Equals value" ${dis} />`}
           </div>
         </div>
         <div class="builder-actions">
-          <button type="button" class="btn btn-outline btn-xs" data-act="up" ${idx === 0 ? 'disabled' : ''}>Up</button>
-          <button type="button" class="btn btn-outline btn-xs" data-act="down" ${idx === state.builderFields.length - 1 ? 'disabled' : ''}>Down</button>
-          <button type="button" class="btn btn-danger-outline btn-xs" data-act="del">Remove</button>
+          <button type="button" class="btn btn-outline btn-xs" data-act="up" ${(!unlocked || idx === 0) ? 'disabled' : ''}>Up</button>
+          <button type="button" class="btn btn-outline btn-xs" data-act="down" ${(!unlocked || idx === state.builderFields.length - 1) ? 'disabled' : ''}>Down</button>
+          <button type="button" class="btn btn-danger-outline btn-xs" data-act="del" ${dis}>Remove</button>
         </div>
       </div>`;
     })
     .join('');
+
+  if (!unlocked) return;
 
   container.querySelectorAll('.builder-item').forEach((row) => {
     const idx = Number(row.dataset.idx);
@@ -5579,7 +5626,48 @@ document.querySelectorAll('[data-builder-type]').forEach((btn) => {
   });
 });
 
+document.getElementById('fb-unlock-btn')?.addEventListener('click', () => {
+  const errEl = document.getElementById('fb-unlock-error');
+  const pwEl = document.getElementById('fb-unlock-password');
+  if (errEl) errEl.textContent = '';
+  if (pwEl) pwEl.value = '';
+  document.getElementById('form-unlock-modal')?.classList.remove('hidden');
+  setTimeout(() => pwEl?.focus(), 60);
+});
+
+document.getElementById('fb-lock-btn')?.addEventListener('click', () => lockFormBuilder(true));
+
+document.getElementById('form-unlock-form')?.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const pw = document.getElementById('fb-unlock-password')?.value || '';
+  const errEl = document.getElementById('fb-unlock-error');
+  const btn = document.getElementById('fb-unlock-submit');
+  if (errEl) errEl.textContent = '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+  try {
+    const res = await api('/api/forms/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ password: pw }),
+    });
+    state.formEditToken = res.editToken;
+    state.formEditExpiresAt = Date.now() + ((res.expiresInSeconds || 1800) * 1000);
+    document.getElementById('form-unlock-modal')?.classList.add('hidden');
+    document.getElementById('fb-unlock-password').value = '';
+    renderBuilderFields();
+    toast('Form Builder unlocked for editing (30 minutes).');
+  } catch (err) {
+    if (errEl) errEl.textContent = err.message || 'Incorrect dashboard password.';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Unlock Editing'; }
+  }
+});
+
 document.getElementById('builder-add-field').addEventListener('click', () => {
+  if (!isFormBuilderUnlocked()) {
+    toast('Unlock Form Builder with your dashboard password to add questions.', true);
+    document.getElementById('fb-unlock-btn')?.click();
+    return;
+  }
   state.builderFields.push({
     id: `question_${state.builderFields.length + 1}`,
     label: 'New Survey Question',
@@ -5590,6 +5678,11 @@ document.getElementById('builder-add-field').addEventListener('click', () => {
 });
 
 document.getElementById('builder-publish-btn').addEventListener('click', async () => {
+  if (!isFormBuilderUnlocked()) {
+    toast('Unlock Form Builder with your dashboard password to publish changes.', true);
+    document.getElementById('fb-unlock-btn')?.click();
+    return;
+  }
   const btn = document.getElementById('builder-publish-btn');
   if (!state.builderFields.length) {
     toast('Add at least one question before publishing.', true);
@@ -5604,14 +5697,21 @@ document.getElementById('builder-publish-btn').addEventListener('click', async (
   try {
     const res = await api(`/api/forms/${state.builderType}`, {
       method: 'PUT',
-      body: JSON.stringify({ title: state.builderTitle, fields: state.builderFields }),
+      body: JSON.stringify({
+        title: state.builderTitle,
+        fields: state.builderFields,
+        editToken: state.formEditToken,
+      }),
     });
     toast(`Published ${state.builderType} form v${res.version}! Mobile apps will sync it automatically.`);
     await loadFormBuilder();
   } catch (err) {
+    if (String(err.message || '').toLowerCase().includes('locked')) {
+      lockFormBuilder(false);
+    }
     toast(err.message || 'Could not publish form version.', true);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Publish Version'; }
+    if (btn) { btn.disabled = !isFormBuilderUnlocked(); btn.textContent = 'Publish Version'; }
   }
 });
 
