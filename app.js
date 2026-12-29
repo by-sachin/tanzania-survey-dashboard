@@ -755,6 +755,7 @@ function syncSurveyCouncilDropdown() {
 const SECTION_META = {
   home: ['Home', 'Oyu Green — Tanzania Borehole Project command center & impact overview.', 'Home'],
   overview: ['Overview', 'Real-time summary of Recce, Baseline & Rehab field surveys across Tanzania.', 'Overview'],
+  analytics: ['Graphs & Statistics', 'Configure monthly and yearly targets — all progress rings, charts, and Home lifecycle bars react automatically.', 'Graphs & Statistics'],
   surveys: ['Survey Management', '', 'Surveys'],
   boreholes: ['Boreholes & GIS Map', 'Interactive spatial map and master dataset used for 500m GPS validation.', 'Boreholes & Map'],
   team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
@@ -810,6 +811,7 @@ async function switchSection(section) {
 
   if (section === 'home') await loadHome();
   if (section === 'overview') await loadOverview();
+  if (section === 'analytics') await loadAnalytics();
   if (section === 'surveys') await loadSurveys();
   if (section === 'team') await loadTeamMembers();
   if (section === 'form-builder') await loadFormBuilder();
@@ -938,18 +940,29 @@ function renderHomeData(data, publicStats) {
   const subH = document.getElementById('hm-stat-households-sub');
   if (subH) subH.textContent = households ? 'Verified community reach' : 'Updated from Recce & Baseline';
 
-  const setBar = (countId, barId, val) => {
+  const tCfg = loadTargetConfig();
+  const activeMode = tCfg.mode === 'yearly' ? 'yearly' : 'monthly';
+  const activeTargets = activeMode === 'yearly' ? tCfg.yearly : tCfg.monthly;
+  const targetLabel = activeMode === 'yearly' ? 'Yearly Target' : 'Monthly Target';
+  const setBar = (countId, barId, val, targetVal) => {
+    const t = Math.max(1, Number(targetVal) || 1);
+    const pct = Math.min(100, Math.round((val / t) * 100));
     const cEl = document.getElementById(countId);
-    if (cEl) cEl.textContent = val.toLocaleString();
+    if (cEl) {
+      cEl.textContent = `${val.toLocaleString()} / ${t.toLocaleString()}`;
+      if (cEl.parentElement) {
+        cEl.parentElement.innerHTML = `<strong id="${countId}">${val.toLocaleString()} / ${t.toLocaleString()}</strong> · ${pct}% (${targetLabel})`;
+      }
+    }
     const bEl = document.getElementById(barId);
     if (bEl) {
-      const pct = total > 0 ? Math.max(val > 0 ? 6 : 0, Math.round((val / total) * 100)) : 0;
-      requestAnimationFrame(() => { bEl.style.width = `${pct}%`; });
+      const visualPct = val > 0 ? Math.max(4, pct) : 0;
+      requestAnimationFrame(() => { bEl.style.width = `${visualPct}%`; });
     }
   };
-  setBar('hm-stage-recce-count', 'hm-stage-recce-bar', recce);
-  setBar('hm-stage-base-count', 'hm-stage-base-bar', baseline);
-  setBar('hm-stage-rehab-count', 'hm-stage-rehab-bar', rehab);
+  setBar('hm-stage-recce-count', 'hm-stage-recce-bar', recce, activeTargets.recce);
+  setBar('hm-stage-base-count', 'hm-stage-base-bar', baseline, activeTargets.baseline);
+  setBar('hm-stage-rehab-count', 'hm-stage-rehab-bar', rehab, activeTargets.rehab);
 
   const regions = (data?.distribution?.byProvince || data?.byProvince || []).slice(0, 5);
   const regList = document.getElementById('hm-regions-list');
@@ -1006,6 +1019,375 @@ async function loadHome() {
     }
     renderHomeData(ov || state.lastOverviewData || {}, stats);
   } catch {}
+}
+
+// ----- Graphs & Statistics (Monthly / Yearly Target-Driven Module) -----
+const TARGETS_STORAGE_KEY = 'oyu_targets_v1';
+const AN_MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const AN_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function defaultTargetConfig() {
+  return {
+    mode: 'monthly',
+    monthly: { recce: 50, baseline: 50, rehab: 25 },
+    yearly: { recce: 600, baseline: 600, rehab: 300 },
+  };
+}
+
+function loadTargetConfig() {
+  const def = defaultTargetConfig();
+  try {
+    const raw = localStorage.getItem(TARGETS_STORAGE_KEY);
+    if (!raw) return def;
+    const parsed = JSON.parse(raw);
+    return {
+      mode: parsed.mode === 'yearly' ? 'yearly' : 'monthly',
+      monthly: {
+        recce: Math.max(1, Number(parsed.monthly?.recce) || def.monthly.recce),
+        baseline: Math.max(1, Number(parsed.monthly?.baseline) || def.monthly.baseline),
+        rehab: Math.max(1, Number(parsed.monthly?.rehab) || def.monthly.rehab),
+      },
+      yearly: {
+        recce: Math.max(1, Number(parsed.yearly?.recce) || def.yearly.recce),
+        baseline: Math.max(1, Number(parsed.yearly?.baseline) || def.yearly.baseline),
+        rehab: Math.max(1, Number(parsed.yearly?.rehab) || def.yearly.rehab),
+      },
+    };
+  } catch {
+    return def;
+  }
+}
+
+function saveTargetConfig(cfg) {
+  try { localStorage.setItem(TARGETS_STORAGE_KEY, JSON.stringify(cfg)); } catch {}
+}
+
+let _anState = {
+  surveys: [],
+  bound: false,
+  year: new Date().getFullYear(),
+  month: new Date().getMonth(),
+};
+
+function initAnalyticsControls() {
+  const cfg = loadTargetConfig();
+  const monthSel = document.getElementById('an-month');
+  const yearSel = document.getElementById('an-year');
+  const nowYear = new Date().getFullYear();
+
+  if (monthSel && !monthSel.options.length) {
+    monthSel.innerHTML = AN_MONTH_NAMES.map((m, i) => `<option value="${i}" ${i === _anState.month ? 'selected' : ''}>${m}</option>`).join('');
+  }
+  if (yearSel && !yearSel.options.length) {
+    const years = [nowYear - 2, nowYear - 1, nowYear, nowYear + 1];
+    yearSel.innerHTML = years.map((y) => `<option value="${y}" ${y === _anState.year ? 'selected' : ''}>${y}</option>`).join('');
+  }
+
+  const syncFormInputs = () => {
+    const cur = loadTargetConfig();
+    const m = cur.mode === 'yearly' ? 'yearly' : 'monthly';
+    const tgt = m === 'yearly' ? cur.yearly : cur.monthly;
+    document.querySelectorAll('#an-mode-toggle .chip').forEach((b) => {
+      b.classList.toggle('active', b.dataset.anMode === m);
+    });
+    const mWrap = document.getElementById('an-month-wrap');
+    if (mWrap) mWrap.classList.toggle('hidden', m === 'yearly');
+    const titleEl = document.getElementById('an-targets-title');
+    if (titleEl) titleEl.textContent = m === 'yearly' ? 'Configure Yearly Targets' : 'Configure Monthly Targets';
+    const rIn = document.getElementById('an-tgt-recce');
+    const bIn = document.getElementById('an-tgt-baseline');
+    const hIn = document.getElementById('an-tgt-rehab');
+    if (rIn) rIn.value = tgt.recce;
+    if (bIn) bIn.value = tgt.baseline;
+    if (hIn) hIn.value = tgt.rehab;
+  };
+  syncFormInputs();
+
+  if (_anState.bound) return;
+  _anState.bound = true;
+
+  document.querySelectorAll('#an-mode-toggle .chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cur = loadTargetConfig();
+      cur.mode = btn.dataset.anMode === 'yearly' ? 'yearly' : 'monthly';
+      saveTargetConfig(cur);
+      syncFormInputs();
+      renderAnalytics();
+    });
+  });
+
+  monthSel?.addEventListener('change', () => {
+    _anState.month = Number(monthSel.value);
+    renderAnalytics();
+  });
+
+  yearSel?.addEventListener('change', () => {
+    _anState.year = Number(yearSel.value);
+    renderAnalytics();
+  });
+
+  document.getElementById('an-targets-form')?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const cur = loadTargetConfig();
+    const nextRecce = Math.max(1, Math.round(Number(document.getElementById('an-tgt-recce')?.value) || 1));
+    const nextBase = Math.max(1, Math.round(Number(document.getElementById('an-tgt-baseline')?.value) || 1));
+    const nextRehab = Math.max(1, Math.round(Number(document.getElementById('an-tgt-rehab')?.value) || 1));
+    if (cur.mode === 'yearly') {
+      cur.yearly = { recce: nextRecce, baseline: nextBase, rehab: nextRehab };
+    } else {
+      cur.monthly = { recce: nextRecce, baseline: nextBase, rehab: nextRehab };
+    }
+    saveTargetConfig(cur);
+    const ind = document.getElementById('an-saved-indicator');
+    if (ind) ind.textContent = `Saved · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    renderAnalytics();
+    if (state.lastOverviewData) renderHomeData(state.lastOverviewData, window._lastPublicStats || null);
+    toast(`${cur.mode === 'yearly' ? 'Yearly' : 'Monthly'} targets saved & applied to graphs!`);
+  });
+}
+
+function renderAnalyticsRings(actual, targets, modeLabel) {
+  const host = document.getElementById('an-rings-grid');
+  if (!host) return;
+  const r = 38;
+  const circ = 2 * Math.PI * r;
+  const items = [
+    { key: 'recce', label: 'Borehole Recce', tone: 'teal', color: '#0f766e', act: actual.recce, tgt: targets.recce },
+    { key: 'baseline', label: 'Baseline Survey', tone: 'blue', color: '#2563eb', act: actual.baseline, tgt: targets.baseline },
+    { key: 'rehab', label: 'Borehole Rehab', tone: 'purple', color: '#7c3aed', act: actual.rehab, tgt: targets.rehab },
+  ];
+  host.innerHTML = items.map((it) => {
+    const pctRaw = it.tgt > 0 ? Math.round((it.act / it.tgt) * 100) : 0;
+    const pctRing = Math.min(100, pctRaw);
+    const offset = circ - (pctRing / 100) * circ;
+    const rem = Math.max(0, it.tgt - it.act);
+    const badge = pctRaw >= 100
+      ? { cls: 'met', txt: 'Target Met' }
+      : pctRaw >= 60
+        ? { cls: 'track', txt: 'On Track' }
+        : pctRaw >= 25
+          ? { cls: 'progress', txt: 'In Progress' }
+          : { cls: 'low', txt: 'Needs Push' };
+    return `
+      <div class="an-ring-card tone-${it.tone}">
+        <div class="an-ring-wrap">
+          <svg class="an-ring-svg" viewBox="0 0 96 96">
+            <circle class="an-ring-bg" cx="48" cy="48" r="${r}" />
+            <circle class="an-ring-fg" cx="48" cy="48" r="${r}" stroke="${it.color}"
+              stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
+          </svg>
+          <div class="an-ring-center">${pctRaw}%</div>
+        </div>
+        <div class="an-ring-meta">
+          <div class="an-ring-title">${esc(it.label)}</div>
+          <div class="an-ring-nums">${it.act.toLocaleString()} <span>/ ${it.tgt.toLocaleString()}</span></div>
+          <div class="an-ring-sub">${rem > 0 ? `${rem.toLocaleString()} remaining (${modeLabel})` : `Exceeded by ${(it.act - it.tgt).toLocaleString()}`}</div>
+          <span class="an-status-badge ${badge.cls}">${badge.txt}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderAnalyticsVsChart(actual, targets) {
+  const host = document.getElementById('an-chart-vs');
+  if (!host) return;
+  const groups = [
+    { label: 'Recce', act: actual.recce, tgt: targets.recce, color: '#0f766e', soft: '#ccfbf1' },
+    { label: 'Baseline', act: actual.baseline, tgt: targets.baseline, color: '#2563eb', soft: '#dbeafe' },
+    { label: 'Rehab', act: actual.rehab, tgt: targets.rehab, color: '#7c3aed', soft: '#ede9fe' },
+  ];
+  const maxVal = Math.max(10, ...groups.flatMap((g) => [g.act, g.tgt]));
+  const niceMax = Math.ceil(maxVal / 10) * 10;
+  const W = 520;
+  const H = 250;
+  const pad = { top: 24, right: 20, bottom: 38, left: 44 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  let grid = '';
+  for (let i = 0; i <= 4; i++) {
+    const val = Math.round((niceMax * i) / 4);
+    const y = pad.top + plotH - (plotH * i) / 4;
+    grid += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${i === 0 ? '' : '3 3'}" />`;
+    grid += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748b">${val}</text>`;
+  }
+
+  const slotW = plotW / groups.length;
+  let bars = '';
+  groups.forEach((g, idx) => {
+    const cx = pad.left + slotW * idx + slotW / 2;
+    const bw = 36;
+    const gap = 8;
+    const tH = Math.max(2, (g.tgt / niceMax) * plotH);
+    const aH = g.act > 0 ? Math.max(3, (g.act / niceMax) * plotH) : 0;
+    const tY = pad.top + plotH - tH;
+    const aY = pad.top + plotH - aH;
+    bars += `<rect x="${cx - bw - gap / 2}" y="${tY}" width="${bw}" height="${tH}" rx="6" fill="${g.soft}" stroke="${g.color}" stroke-dasharray="4 2" stroke-opacity="0.6" />`;
+    bars += `<text x="${cx - bw / 2 - gap / 2}" y="${tY - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">${g.tgt}</text>`;
+    if (aH > 0) {
+      bars += `<rect x="${cx + gap / 2}" y="${aY}" width="${bw}" height="${aH}" rx="6" fill="${g.color}" />`;
+    }
+    bars += `<text x="${cx + bw / 2 + gap / 2}" y="${aY - 6}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${g.color}">${g.act}</text>`;
+    bars += `<text x="${cx}" y="${H - 14}" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">${g.label}</text>`;
+  });
+
+  host.innerHTML = `
+    <svg class="an-svg-chart" viewBox="0 0 ${W} ${H}">${grid}${bars}</svg>
+    <div class="an-legend">
+      <span class="an-legend-item"><span class="an-legend-swatch" style="background:#f0fdfa;border:1px dashed #0f766e;"></span>Target</span>
+      <span class="an-legend-item"><span class="an-legend-swatch" style="background:#0f766e;"></span>Recce Actual</span>
+      <span class="an-legend-item"><span class="an-legend-swatch" style="background:#2563eb;"></span>Baseline Actual</span>
+      <span class="an-legend-item"><span class="an-legend-swatch" style="background:#7c3aed;"></span>Rehab Actual</span>
+    </div>`;
+}
+
+function renderAnalyticsTrendChart(buckets, combinedTarget) {
+  const host = document.getElementById('an-chart-trend');
+  if (!host) return;
+  const maxStack = Math.max(4, ...buckets.map((b) => b.recce + b.baseline + b.rehab));
+  const niceMax = Math.ceil(maxStack * 1.25);
+  const W = 520;
+  const H = 250;
+  const pad = { top: 24, right: 20, bottom: 38, left: 40 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  let grid = '';
+  for (let i = 0; i <= 4; i++) {
+    const val = Math.round((niceMax * i) / 4);
+    const y = pad.top + plotH - (plotH * i) / 4;
+    grid += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${i === 0 ? '' : '3 3'}" />`;
+    grid += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748b">${val}</text>`;
+  }
+
+  const slotW = plotW / Math.max(1, buckets.length);
+  const bw = Math.min(34, slotW * 0.56);
+  let bars = '';
+  buckets.forEach((b, idx) => {
+    const cx = pad.left + slotW * idx + slotW / 2;
+    let curY = pad.top + plotH;
+    const drawSeg = (v, color) => {
+      if (v <= 0) return;
+      const h = (v / niceMax) * plotH;
+      curY -= h;
+      bars += `<rect x="${cx - bw / 2}" y="${curY}" width="${bw}" height="${h}" rx="3" fill="${color}"><title>${esc(b.label)}: Recce ${b.recce}, Baseline ${b.baseline}, Rehab ${b.rehab}</title></rect>`;
+    };
+    drawSeg(b.rehab, '#7c3aed');
+    drawSeg(b.baseline, '#2563eb');
+    drawSeg(b.recce, '#0f766e');
+    const tot = b.recce + b.baseline + b.rehab;
+    if (tot > 0) {
+      bars += `<text x="${cx}" y="${curY - 5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">${tot}</text>`;
+    }
+    bars += `<text x="${cx}" y="${H - 14}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#64748b">${esc(b.label)}</text>`;
+  });
+
+  const perBucketTarget = combinedTarget / Math.max(1, buckets.length);
+  let paceLine = '';
+  if (perBucketTarget > 0 && perBucketTarget <= niceMax) {
+    const py = pad.top + plotH - (perBucketTarget / niceMax) * plotH;
+    paceLine = `<line x1="${pad.left}" y1="${py}" x2="${W - pad.right}" y2="${py}" stroke="#d97706" stroke-width="1.8" stroke-dasharray="5 4" />` +
+      `<text x="${W - pad.right}" y="${py - 5}" text-anchor="end" font-size="10" font-weight="700" fill="#b45309">Pace ~${Math.round(perBucketTarget)}/${buckets.length === 12 ? 'mo' : 'wk'}</text>`;
+  }
+
+  host.innerHTML = `
+    <svg class="an-svg-chart" viewBox="0 0 ${W} ${H}">${grid}${bars}${paceLine}</svg>
+    <div class="an-legend">
+      <span class="an-legend-item"><span class="an-legend-swatch" style="background:#0f766e;"></span>Recce</span>
+      <span class="an-legend-item"><span class="an-legend-swatch" style="background:#2563eb;"></span>Baseline</span>
+      <span class="an-legend-item"><span class="an-legend-swatch" style="background:#7c3aed;"></span>Rehab</span>
+      <span class="an-legend-item"><span class="an-legend-swatch" style="background:#d97706;"></span>Target Pace</span>
+    </div>`;
+}
+
+function renderAnalytics() {
+  const cfg = loadTargetConfig();
+  const isYearly = cfg.mode === 'yearly';
+  const targets = isYearly ? cfg.yearly : cfg.monthly;
+  const periodLabel = isYearly ? `${_anState.year} (Yearly)` : `${AN_MONTH_NAMES[_anState.month]} ${_anState.year}`;
+
+  const badge = document.getElementById('an-period-badge');
+  if (badge) badge.textContent = periodLabel;
+  const vsSub = document.getElementById('an-vs-sub');
+  if (vsSub) vsSub.textContent = `Actual vs ${isYearly ? 'yearly' : 'monthly'} target for ${periodLabel}`;
+  const trTitle = document.getElementById('an-trend-title');
+  if (trTitle) trTitle.textContent = isYearly ? `Monthly Trend (${_anState.year})` : `Weekly Trend (${AN_MONTH_NAMES[_anState.month]} ${_anState.year})`;
+  const trSub = document.getElementById('an-trend-sub');
+  if (trSub) trSub.textContent = isYearly ? '12-month stacked submissions vs monthly target pace' : 'Week-by-week submissions vs weekly target pace';
+  const rgSub = document.getElementById('an-region-sub');
+  if (rgSub) rgSub.textContent = `Submissions by region during ${periodLabel}`;
+
+  const filtered = (_anState.surveys || []).filter((s) => {
+    const d = new Date(s.submittedAt || '');
+    if (Number.isNaN(d.getTime())) return false;
+    if (d.getFullYear() !== _anState.year) return false;
+    if (!isYearly && d.getMonth() !== _anState.month) return false;
+    return true;
+  });
+
+  const actual = { recce: 0, baseline: 0, rehab: 0 };
+  const byRegion = new Map();
+  const buckets = isYearly
+    ? AN_MONTH_SHORT.map((label) => ({ label, recce: 0, baseline: 0, rehab: 0 }))
+    : ['W1', 'W2', 'W3', 'W4', 'W5'].map((label) => ({ label, recce: 0, baseline: 0, rehab: 0 }));
+
+  for (const s of filtered) {
+    const t = String(s.surveyType || 'RECCE').toUpperCase();
+    const key = t === 'BASELINE' ? 'baseline' : t === 'REHAB' ? 'rehab' : 'recce';
+    actual[key]++;
+
+    const d = new Date(s.submittedAt);
+    const bIdx = isYearly ? d.getMonth() : Math.min(4, Math.floor((d.getDate() - 1) / 7));
+    buckets[bIdx][key]++;
+
+    const reg = String(s.province || 'Unspecified').trim() || 'Unspecified';
+    if (!byRegion.has(reg)) byRegion.set(reg, { name: reg, recce: 0, baseline: 0, rehab: 0, total: 0 });
+    const entry = byRegion.get(reg);
+    entry[key]++;
+    entry.total++;
+  }
+
+  renderAnalyticsRings(actual, targets, isYearly ? 'Yearly' : 'Monthly');
+  renderAnalyticsVsChart(actual, targets);
+  renderAnalyticsTrendChart(buckets, targets.recce + targets.baseline + targets.rehab);
+
+  const regHost = document.getElementById('an-regions-list');
+  if (regHost) {
+    const sorted = Array.from(byRegion.values()).sort((a, b) => b.total - a.total).slice(0, 8);
+    if (!sorted.length) {
+      regHost.innerHTML = `<div class="muted small" style="padding:12px 0;">No surveys recorded in ${esc(periodLabel)}. Try switching Month/Year or target mode.</div>`;
+    } else {
+      const maxTot = Math.max(1, sorted[0].total);
+      regHost.innerHTML = sorted.map((r) => {
+        const wRec = (r.recce / maxTot) * 100;
+        const wBase = (r.baseline / maxTot) * 100;
+        const wReh = (r.rehab / maxTot) * 100;
+        return `
+          <div class="an-reg-row">
+            <div class="an-reg-top">
+              <span class="an-reg-name">${esc(r.name)}</span>
+              <span class="an-reg-counts">Recce ${r.recce} · Baseline ${r.baseline} · Rehab ${r.rehab} · <strong>${r.total} total</strong></span>
+            </div>
+            <div class="an-reg-track">
+              <div class="an-reg-seg recce" style="width:${wRec}%;"></div>
+              <div class="an-reg-seg baseline" style="width:${wBase}%;"></div>
+              <div class="an-reg-seg rehab" style="width:${wReh}%;"></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+  }
+}
+
+async function loadAnalytics() {
+  initAnalyticsControls();
+  try {
+    const res = await api('/api/surveys');
+    _anState.surveys = Array.isArray(res?.surveys) ? res.surveys : [];
+  } catch {
+    _anState.surveys = state.overviewSurveys || state.surveys || [];
+  }
+  renderAnalytics();
 }
 
 // ----- Overview -----

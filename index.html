@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261229d" />
+  <link rel="stylesheet" href="styles.css?v=20261229g" />
 </head>
 <body>
   <!-- Login View -->
@@ -178,6 +178,12 @@
             <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" />
           </svg>
           Overview
+        </button>
+        <button class="nav-item" data-section="analytics">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+          Graphs &amp; Statistics
         </button>
         <button class="nav-item" data-section="surveys">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -718,6 +724,91 @@
               </table>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- SECTION 1B: GRAPHS & STATISTICS (Monthly / Yearly Targets) -->
+      <section id="section-analytics" class="section-panel hidden">
+        <div class="an-toolbar card">
+          <div class="an-toolbar-left">
+            <div class="segmented" id="an-mode-toggle" role="tablist" aria-label="Target period">
+              <button type="button" class="chip active" data-an-mode="monthly">Monthly Target</button>
+              <button type="button" class="chip" data-an-mode="yearly">Yearly Target</button>
+            </div>
+            <label class="inline-filter" id="an-month-wrap">
+              <span>Month:</span>
+              <select id="an-month"></select>
+            </label>
+            <label class="inline-filter">
+              <span>Year:</span>
+              <select id="an-year"></select>
+            </label>
+          </div>
+          <span class="hm-chip-subtle" id="an-period-badge">Loading period...</span>
+        </div>
+
+        <div class="card an-targets-card">
+          <div class="card-header">
+            <div>
+              <h3 id="an-targets-title">Configure Monthly Targets</h3>
+              <div class="card-header-sub">Update targets below &mdash; all rings, charts, and Home lifecycle progress bars refill automatically.</div>
+            </div>
+            <span class="muted small" id="an-saved-indicator">Saved locally</span>
+          </div>
+          <form id="an-targets-form" class="an-targets-grid">
+            <label class="an-target-box tone-teal">
+              <span class="an-tb-head"><span class="an-dot teal"></span>Recce Target</span>
+              <input type="number" id="an-tgt-recce" min="1" max="100000" step="1" required />
+            </label>
+            <label class="an-target-box tone-blue">
+              <span class="an-tb-head"><span class="an-dot blue"></span>Baseline Target</span>
+              <input type="number" id="an-tgt-baseline" min="1" max="100000" step="1" required />
+            </label>
+            <label class="an-target-box tone-purple">
+              <span class="an-tb-head"><span class="an-dot purple"></span>Rehab Target</span>
+              <input type="number" id="an-tgt-rehab" min="1" max="100000" step="1" required />
+            </label>
+            <div class="an-targets-action">
+              <button type="submit" class="btn btn-primary">Save &amp; Apply Targets</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 3 Animated Radial Progress Rings -->
+        <div class="an-rings-grid" id="an-rings-grid"></div>
+
+        <!-- Grouped Target vs Actual + Period Breakdown Charts -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Target vs Actual</h3>
+                <div class="card-header-sub" id="an-vs-sub">Comparison across Recce, Baseline &amp; Rehab</div>
+              </div>
+            </div>
+            <div id="an-chart-vs" class="an-chart-box"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 id="an-trend-title">Period Progress Breakdown</h3>
+                <div class="card-header-sub" id="an-trend-sub">Submissions across the selected period</div>
+              </div>
+            </div>
+            <div id="an-chart-trend" class="an-chart-box"></div>
+          </div>
+        </div>
+
+        <!-- Regional Achievement Breakdown -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Regional Breakdown</h3>
+              <div class="card-header-sub" id="an-region-sub">Submissions by region for the selected period</div>
+            </div>
+          </div>
+          <div id="an-regions-list" class="an-regions-list"></div>
         </div>
       </section>
 
@@ -1590,6 +1681,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261229f"></script>
+  <script defer src="app.js?v=20261229g"></script>
 </body>
 </html>
