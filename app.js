@@ -6456,9 +6456,24 @@ async function renderAttendanceMapAndTimeline(detail) {
   const att = detail?.attendance;
   const events = Array.isArray(detail?.events) ? detail.events : [];
   const rawTimeline = Array.isArray(detail?.timeline) ? detail.timeline : events.filter((e) => e.eventType !== 'GPS_POINT');
-  // Merge redundant LOCATION_VISITED entries when a SURVEY_SUBMITTED event exists for the same borehole
+  // Merge redundant LOCATION_VISITED entries when a SURVEY_SUBMITTED event exists for the same borehole,
+  // and keep only one ATTENDANCE_STARTED (earliest) and one ATTENDANCE_ENDED (latest) per day.
   const surveyBhSet = new Set(rawTimeline.filter((e) => String(e.eventType || '').toUpperCase() === 'SURVEY_SUBMITTED' && e.boreholeId).map((e) => e.boreholeId));
-  const timeline = rawTimeline.filter((e) => !(String(e.eventType || '').toUpperCase() === 'LOCATION_VISITED' && surveyBhSet.has(e.boreholeId)));
+  let seenStart = false;
+  let lastEndIdx = -1;
+  rawTimeline.forEach((e, idx) => {
+    if (String(e.eventType || '').toUpperCase() === 'ATTENDANCE_ENDED') lastEndIdx = idx;
+  });
+  const timeline = rawTimeline.filter((e, idx) => {
+    const et = String(e.eventType || '').toUpperCase();
+    if (et === 'LOCATION_VISITED' && surveyBhSet.has(e.boreholeId)) return false;
+    if (et === 'ATTENDANCE_STARTED') {
+      if (seenStart) return false;
+      seenStart = true;
+    }
+    if (et === 'ATTENDANCE_ENDED' && idx !== lastEndIdx) return false;
+    return true;
+  });
 
   const mapTitle = document.getElementById('att-map-title');
   const mapSub = document.getElementById('att-map-sub');
