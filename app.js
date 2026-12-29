@@ -2843,239 +2843,429 @@ async function openSurveyDetail(s, preserveSection = false) {
 async function openEditSurveyModal(s, reopenDetail = false) {
   if (!s) return;
   const schema = await loadFormSchemaForSurvey(s);
+  const draftKey = `oyu_srv_edit_draft_${s.surveyId}`;
+  let savedDraft = null;
+  try {
+    const raw = localStorage.getItem(draftKey);
+    if (raw) savedDraft = JSON.parse(raw);
+  } catch {}
 
-  const answers = { ...(s.answers || {}) };
+  const typeKey = String(s.surveyType || 'RECCE').toUpperCase();
+  const moduleLabel = typeKey === 'BASELINE'
+    ? 'Baseline Survey'
+    : typeKey === 'REHAB'
+      ? 'Borehole Rehab'
+      : 'Borehole Recce';
+  const statusLabel = s.approvalStatus === 'approved'
+    ? 'Approved'
+    : s.approvalStatus === 'rejected'
+      ? 'Rejected'
+      : 'Submitted';
+  const statusCls = s.approvalStatus === 'approved'
+    ? 'approved'
+    : s.approvalStatus === 'rejected'
+      ? 'rejected'
+      : '';
+  const submittedDate = s.submittedAt
+    ? new Date(s.submittedAt).toLocaleDateString()
+    : '—';
+
+  // Working editable copy (restores draft automatically if saved earlier)
+  const workingAnswers = { ...(s.answers || {}), ...(savedDraft?.answers || {}) };
+  const workingMeta = {
+    customBoreholeId: savedDraft?.customBoreholeId ?? (s.answers?.borehole_code || s.boreholeId || ''),
+    boreholeName: savedDraft?.boreholeName ?? (s.boreholeName || ''),
+    province: savedDraft?.province ?? (s.province || ''),
+    district: savedDraft?.district ?? (s.district || ''),
+    municipality: savedDraft?.municipality ?? (s.municipality || ''),
+    latitude: savedDraft?.latitude ?? (s.latitude ?? ''),
+    longitude: savedDraft?.longitude ?? (s.longitude ?? ''),
+    gpsAccuracy: savedDraft?.gpsAccuracy ?? (s.gpsAccuracy ?? ''),
+  };
+
+  // Build ordered section list from schema + extra unmapped keys
+  const sections = [];
   const usedKeys = new Set();
+  if (Array.isArray(schema) && schema.length) {
+    let cur = { title: 'General Parameters', subtitle: 'Review and update recorded survey values.', fields: [] };
+    for (const f of schema) {
+      if (!f || !f.id) continue;
+      if (f.type === 'section') {
+        if (cur.fields.length) sections.push(cur);
+        cur = {
+          title: f.label || 'Section',
+          subtitle: f.description || `Edit parameters recorded under ${f.label || 'this section'}.`,
+          fields: [],
+        };
+      } else if (f.type === 'photo' || f.type === 'signature') {
+        usedKeys.add(f.id);
+      } else {
+        usedKeys.add(f.id);
+        cur.fields.push(f);
+      }
+    }
+    if (cur.fields.length) sections.push(cur);
+  }
 
-  const renderFieldInput = (field) => {
+  const extraEntries = Object.entries(workingAnswers).filter(([k]) => !usedKeys.has(k));
+  if (extraEntries.length) {
+    sections.push({
+      title: sections.length ? 'Additional Recorded Fields' : 'Form Responses',
+      subtitle: 'Extra parameters saved with this submission.',
+      fields: extraEntries.map(([k]) => ({
+        id: k,
+        label: k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        type: k === 'q1_surveyor_name' ? 'readonly' : 'text',
+      })),
+    });
+  }
+
+  // Append a concise GPS & Site Metadata section so coordinates remain editable
+  sections.push({
+    title: 'Site & GPS Metadata',
+    subtitle: 'Site name, administrative location, and GPS accuracy parameters.',
+    fields: [],
+    isSiteMeta: true,
+  });
+
+  // Hide topbar & other panels; show full-page editor section
+  const host = document.getElementById('section-survey-edit');
+  if (!host) return;
+  document.querySelectorAll('.section-panel').forEach((el) => el.classList.add('hidden'));
+  document.querySelector('header.topbar')?.classList.add('hidden');
+  host.classList.remove('hidden');
+
+  const bcCurrent = document.getElementById('breadcrumb-current');
+  const bcSubSep = document.getElementById('breadcrumb-sub-sep');
+  const bcSub = document.getElementById('breadcrumb-sub');
+  if (bcCurrent) bcCurrent.textContent = 'Surveys';
+  if (bcSubSep) bcSubSep.classList.remove('hidden');
+  if (bcSub) {
+    bcSub.textContent = `Edit ${s.surveyId}`;
+    bcSub.classList.remove('hidden');
+  }
+
+  let activeSectionIdx = 0;
+  let showAllSections = false;
+
+  const getDropdownOptions = (field, curVal) => {
+    let opts = Array.isArray(field.options) ? [...field.options] : [];
+    if (field.dependsOn && field.optionsMap && typeof field.optionsMap === 'object') {
+      const parentVal = String(workingAnswers[field.dependsOn] || '').trim();
+      if (parentVal && Array.isArray(field.optionsMap[parentVal])) {
+        opts = [...field.optionsMap[parentVal]];
+      } else if (parentVal) {
+        const matchKey = Object.keys(field.optionsMap).find((k) => k.toLowerCase() === parentVal.toLowerCase());
+        if (matchKey && Array.isArray(field.optionsMap[matchKey])) opts = [...field.optionsMap[matchKey]];
+      }
+    }
+    if (curVal && !opts.includes(curVal)) opts.unshift(curVal);
+    return opts;
+  };
+
+  const renderRowControl = (field) => {
     const id = field.id;
-    usedKeys.add(id);
     const isLockedName = id === 'q1_surveyor_name' || field.prefill === 'surveyorName';
-    const rawVal = isLockedName ? (s.surveyorName || answers[id] || '') : (answers[id] ?? '');
+    const rawVal = isLockedName ? (s.surveyorName || workingAnswers[id] || '') : (workingAnswers[id] ?? '');
     const strVal = Array.isArray(rawVal) ? rawVal.join(', ') : String(rawVal ?? '');
     const label = esc(field.label || id);
+    const hint = field.dependsOn
+      ? `Choices are filtered by the selected ${esc(String(field.dependsOn).replace(/^q\d+_/, '').replace(/_/g, ' '))}.`
+      : (isLockedName ? 'Locked to creator' : (field.required ? 'Required parameter' : ''));
 
+    let ctrl = '';
     if (isLockedName || field.type === 'readonly') {
-      return `
-        <label class="field">
-          <span>${label}${isLockedName ? ' (Locked to creator)' : ''}</span>
-          <input type="text" data-edit-ans="${esc(id)}" data-edit-type="readonly" value="${esc(strVal)}" readonly disabled />
-        </label>`;
-    }
-
-    if (field.type === 'textarea') {
-      return `
-        <label class="field edit-field-full">
-          <span>${label}</span>
-          <textarea data-edit-ans="${esc(id)}" data-edit-type="text">${esc(strVal)}</textarea>
-        </label>`;
-    }
-
-    if (field.type === 'number') {
-      return `
-        <label class="field">
-          <span>${label}</span>
-          <input type="number" step="any" data-edit-ans="${esc(id)}" data-edit-type="number" value="${esc(strVal)}" />
-        </label>`;
-    }
-
-    if (field.type === 'date') {
-      const dateVal = strVal ? strVal.slice(0, 10) : '';
-      return `
-        <label class="field">
-          <span>${label}</span>
-          <input type="date" data-edit-ans="${esc(id)}" data-edit-type="text" value="${esc(dateVal)}" />
-        </label>`;
-    }
-
-    if (field.type === 'dropdown') {
-      const opts = Array.isArray(field.options) ? [...field.options] : [];
-      if (strVal && !opts.includes(strVal)) opts.unshift(strVal);
-      return `
-        <label class="field">
-          <span>${label}</span>
-          <select data-edit-ans="${esc(id)}" data-edit-type="text">
-            <option value="">— Select —</option>
-            ${opts.map((o) => `<option value="${esc(o)}" ${o === strVal ? 'selected' : ''}>${esc(o)}</option>`).join('')}
-          </select>
-        </label>`;
-    }
-
-    if (field.type === 'multiselect') {
+      ctrl = `<input type="text" data-edit-ans="${esc(id)}" data-edit-type="readonly" value="${esc(strVal)}" readonly disabled />`;
+    } else if (field.type === 'textarea') {
+      ctrl = `<textarea data-edit-ans="${esc(id)}" data-edit-type="text">${esc(strVal)}</textarea>`;
+    } else if (field.type === 'number') {
+      ctrl = `<input type="number" step="any" data-edit-ans="${esc(id)}" data-edit-type="number" value="${esc(strVal)}" />`;
+    } else if (field.type === 'date') {
+      ctrl = `<input type="date" data-edit-ans="${esc(id)}" data-edit-type="text" value="${esc(strVal ? strVal.slice(0, 10) : '')}" />`;
+    } else if (field.type === 'dropdown') {
+      const opts = getDropdownOptions(field, strVal);
+      ctrl = `
+        <select data-edit-ans="${esc(id)}" data-edit-type="text">
+          <option value="">— Select —</option>
+          ${opts.map((o) => `<option value="${esc(o)}" ${o === strVal ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+        </select>`;
+    } else if (field.type === 'multiselect') {
       const selected = new Set(Array.isArray(rawVal) ? rawVal.map(String) : (strVal ? strVal.split(',').map((x) => x.trim()).filter(Boolean) : []));
       const opts = Array.isArray(field.options) ? [...field.options] : [];
       for (const sel of selected) {
         if (!opts.includes(sel)) opts.push(sel);
       }
-      return `
-        <div class="field edit-field-full" data-edit-multi="${esc(id)}">
-          <span>${label}</span>
-          <div class="edit-checkbox-grid">
-            ${opts.map((o) => `
-              <label class="checkbox-pill">
-                <input type="checkbox" value="${esc(o)}" ${selected.has(o) ? 'checked' : ''} />
-                <span>${esc(o)}</span>
-              </label>`).join('')}
-          </div>
+      ctrl = `
+        <div class="edit-checkbox-grid" data-edit-multi="${esc(id)}">
+          ${opts.map((o) => `
+            <label class="checkbox-pill">
+              <input type="checkbox" value="${esc(o)}" ${selected.has(o) ? 'checked' : ''} />
+              <span>${esc(o)}</span>
+            </label>`).join('')}
         </div>`;
-    }
-
-    if (field.type === 'consent') {
+    } else if (field.type === 'consent') {
       const checked = rawVal === true || String(rawVal).toLowerCase() === 'true' || String(rawVal).toLowerCase() === 'yes';
-      return `
-        <div class="field edit-field-full">
-          <label class="checkbox-pill">
-            <input type="checkbox" data-edit-ans="${esc(id)}" data-edit-type="boolean" ${checked ? 'checked' : ''} />
-            <span>${label}</span>
-          </label>
-        </div>`;
+      ctrl = `
+        <label class="checkbox-pill">
+          <input type="checkbox" data-edit-ans="${esc(id)}" data-edit-type="boolean" ${checked ? 'checked' : ''} />
+          <span>Confirmed / Yes</span>
+        </label>`;
+    } else {
+      ctrl = `<input type="text" data-edit-ans="${esc(id)}" data-edit-type="text" value="${esc(strVal)}" />`;
     }
 
     return `
-      <label class="field">
-        <span>${label}</span>
-        <input type="text" data-edit-ans="${esc(id)}" data-edit-type="text" value="${esc(strVal)}" />
-      </label>`;
+      <div class="sve-row">
+        <div class="sve-row-lbl">
+          <strong>${label}</strong>
+          ${hint ? `<span>${hint}</span>` : ''}
+        </div>
+        <div class="sve-row-ctrl">${ctrl}</div>
+      </div>`;
   };
 
-  let sectionsHtml = '';
-  if (Array.isArray(schema) && schema.length) {
-    let curTitle = 'Form Responses';
-    let curFields = [];
-    const flushSection = () => {
-      if (!curFields.length) return;
-      sectionsHtml += `
-        <div class="edit-survey-section">
-          <div class="edit-survey-section-title">${esc(curTitle)}</div>
-          <div class="edit-field-grid">${curFields.join('')}</div>
-        </div>`;
-      curFields = [];
-    };
-    for (const f of schema) {
-      if (!f || !f.id) continue;
-      if (f.type === 'section') {
-        flushSection();
-        curTitle = f.label || 'Section';
-      } else if (f.type === 'photo' || f.type === 'signature') {
-        usedKeys.add(f.id);
-      } else {
-        curFields.push(renderFieldInput(f));
-      }
+  const renderSiteMetaRows = () => `
+    <div class="sve-row">
+      <div class="sve-row-lbl"><strong>Borehole Name</strong><span>Display name for this borehole</span></div>
+      <div class="sve-row-ctrl"><input type="text" data-sve-meta="boreholeName" value="${esc(workingMeta.boreholeName)}" /></div>
+    </div>
+    <div class="sve-row">
+      <div class="sve-row-lbl"><strong>Region</strong><span>Administrative region</span></div>
+      <div class="sve-row-ctrl"><input type="text" data-sve-meta="province" value="${esc(workingMeta.province)}" /></div>
+    </div>
+    <div class="sve-row">
+      <div class="sve-row-lbl"><strong>District</strong><span>Administrative district</span></div>
+      <div class="sve-row-ctrl"><input type="text" data-sve-meta="district" value="${esc(workingMeta.district)}" /></div>
+    </div>
+    <div class="sve-row">
+      <div class="sve-row-lbl"><strong>Local Council / Municipality</strong><span>Local government council</span></div>
+      <div class="sve-row-ctrl"><input type="text" data-sve-meta="municipality" value="${esc(workingMeta.municipality)}" /></div>
+    </div>
+    <div class="sve-row">
+      <div class="sve-row-lbl"><strong>Latitude</strong><span>Decimal degrees</span></div>
+      <div class="sve-row-ctrl"><input type="number" step="any" data-sve-meta="latitude" value="${esc(workingMeta.latitude)}" /></div>
+    </div>
+    <div class="sve-row">
+      <div class="sve-row-lbl"><strong>Longitude</strong><span>Decimal degrees</span></div>
+      <div class="sve-row-ctrl"><input type="number" step="any" data-sve-meta="longitude" value="${esc(workingMeta.longitude)}" /></div>
+    </div>
+    <div class="sve-row">
+      <div class="sve-row-lbl"><strong>GPS Accuracy (m)</strong><span>Recorded accuracy in metres</span></div>
+      <div class="sve-row-ctrl"><input type="number" step="any" data-sve-meta="gpsAccuracy" value="${esc(workingMeta.gpsAccuracy)}" /></div>
+    </div>`;
+
+  const captureLiveInputs = () => {
+    const customIn = document.getElementById('sve-custom-bh-id');
+    if (customIn) workingMeta.customBoreholeId = customIn.value;
+    host.querySelectorAll('[data-sve-meta]').forEach((el) => {
+      workingMeta[el.dataset.sveMeta] = el.value;
+    });
+    host.querySelectorAll('[data-edit-ans]').forEach((el) => {
+      const k = el.dataset.editAns;
+      const t = el.dataset.editType;
+      if (t === 'readonly') return;
+      if (t === 'boolean') workingAnswers[k] = el.checked;
+      else if (t === 'number') workingAnswers[k] = el.value === '' ? '' : Number(el.value);
+      else workingAnswers[k] = el.value;
+    });
+    host.querySelectorAll('[data-edit-multi]').forEach((wrap) => {
+      const k = wrap.dataset.editMulti;
+      workingAnswers[k] = [...wrap.querySelectorAll('input[type="checkbox"]:checked')].map((c) => c.value);
+    });
+  };
+
+  const exitEditor = (updatedSurvey = null) => {
+    host.classList.add('hidden');
+    host.innerHTML = '';
+    document.querySelector('header.topbar')?.classList.remove('hidden');
+    if (bcSubSep) bcSubSep.classList.add('hidden');
+    if (bcSub) bcSub.classList.add('hidden');
+    if (reopenDetail) {
+      openSurveyDetail(updatedSurvey || s, true);
+    } else {
+      switchSection('surveys');
     }
-    flushSection();
-  }
+  };
 
-  const extraEntries = Object.entries(answers).filter(([k]) => !usedKeys.has(k));
-  if (extraEntries.length) {
-    const extraFieldsHtml = extraEntries.map(([k, v]) => {
-      const isLocked = k === 'q1_surveyor_name';
-      const val = isLocked ? (s.surveyorName || v || '') : (Array.isArray(v) ? v.join(', ') : String(v ?? ''));
-      return `
-        <label class="field">
-          <span>${esc(k.replace(/_/g, ' '))}${isLocked ? ' (Locked to creator)' : ''}</span>
-          <input type="text" data-edit-ans="${esc(k)}" data-edit-type="${isLocked ? 'readonly' : 'text'}" value="${esc(val)}" ${isLocked ? 'readonly disabled' : ''} />
-        </label>`;
-    }).join('');
-    sectionsHtml += `
-      <div class="edit-survey-section">
-        <div class="edit-survey-section-title">${sectionsHtml ? 'Additional Recorded Fields' : 'Form Responses'}</div>
-        <div class="edit-field-grid">${extraFieldsHtml}</div>
-      </div>`;
-  }
-
-  document.getElementById('edit-survey-title').textContent = `Edit ${s.surveyType} Survey — ${s.surveyId}`;
-  document.getElementById('edit-survey-body').innerHTML = `
-    <form id="edit-survey-form">
-      <div class="edit-survey-section">
-        <div class="edit-survey-section-title">Site &amp; Location Metadata</div>
-        <div class="edit-field-grid">
-          <label class="field"><span>Survey ID</span><input type="text" value="${esc(s.surveyId)}" readonly disabled /></label>
-          <label class="field"><span>Created By (Locked)</span><input type="text" value="${esc(s.surveyorName || '')}" readonly disabled /></label>
-          <label class="field"><span>Borehole ID</span><input type="text" value="${esc(s.boreholeId)}" readonly disabled /></label>
-          <label class="field"><span>Borehole Name</span><input id="edit-srv-bh-name" type="text" value="${esc(s.boreholeName || '')}" /></label>
-          <label class="field"><span>Region</span><input id="edit-srv-province" type="text" value="${esc(s.province || '')}" /></label>
-          <label class="field"><span>District</span><input id="edit-srv-district" type="text" value="${esc(s.district || '')}" /></label>
-          <label class="field"><span>Local Council</span><input id="edit-srv-municipality" type="text" value="${esc(s.municipality || '')}" /></label>
-          <label class="field"><span>GPS Accuracy (m)</span><input id="edit-srv-acc" type="number" step="any" value="${esc(s.gpsAccuracy ?? '')}" /></label>
-          <label class="field"><span>Latitude</span><input id="edit-srv-lat" type="number" step="any" value="${esc(s.latitude ?? '')}" /></label>
-          <label class="field"><span>Longitude</span><input id="edit-srv-lon" type="number" step="any" value="${esc(s.longitude ?? '')}" /></label>
+  const renderEditor = () => {
+    const visibleSections = showAllSections ? sections : [sections[activeSectionIdx]].filter(Boolean);
+    host.innerHTML = `
+      <div class="sve-topbar">
+        <div>
+          <button type="button" class="sve-back-btn" id="sve-back-btn">&larr; Back</button>
+          <div class="sve-title-row">
+            <h2>Edit ${esc(moduleLabel)}</h2>
+            <span class="sve-status-pill ${statusCls}">${esc(statusLabel)}</span>
+          </div>
+          <p class="sve-sub">Modify parameters recorded by field staff. Borehole Code is immutable. Attached photos (${(s.photos || []).length}) are preserved.</p>
+        </div>
+        <div class="sve-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="sve-cancel-btn">Cancel</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="sve-draft-btn">Save as Draft</button>
+          <button type="button" class="btn btn-primary btn-sm" id="sve-submit-btn">Save &amp; Submit</button>
         </div>
       </div>
 
-      ${sectionsHtml}
+      ${savedDraft ? `
+        <div class="sve-draft-banner">
+          <span>Draft restored from ${esc(new Date(savedDraft.savedAt || Date.now()).toLocaleString())}. Review your changes and click Save &amp; Submit to update the server.</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="sve-discard-draft">Discard Draft</button>
+        </div>` : ''}
 
-      <p class="muted small" style="margin:0 0 8px;">Attached photos (${(s.photos || []).length}) are preserved unchanged when saving edits.</p>
-
-      <div class="modal-actions-bar">
-        <button type="button" class="btn btn-ghost btn-sm" id="edit-srv-cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary btn-sm" id="edit-srv-save">Save Changes</button>
+      <div class="sve-card">
+        <div class="sve-eyebrow">Identification &amp; Record Context</div>
+        <div class="sve-ctx-grid">
+          <div class="sve-ctx-box">
+            <div class="sve-ctx-head">
+              <span>Borehole Code</span>
+              <span class="sve-lock-pill">&#128274; Locked</span>
+            </div>
+            <div class="sve-ctx-val mono">${esc(s.boreholeId || s.surveyId)}</div>
+            <div class="sve-ctx-foot">System generated &amp; immutable</div>
+          </div>
+          <div class="sve-ctx-box is-editable">
+            <div class="sve-ctx-head">
+              <span>Custom Borehole ID</span>
+              <span class="sve-edit-tag">Editable</span>
+            </div>
+            <input type="text" id="sve-custom-bh-id" class="sve-ctx-input" value="${esc(workingMeta.customBoreholeId)}" placeholder="Optional custom ID" />
+            <div class="sve-ctx-foot">Custom / legacy identifier</div>
+          </div>
+          <div class="sve-ctx-box">
+            <div class="sve-ctx-head"><span>Submitted By</span></div>
+            <div class="sve-ctx-val">${esc(s.surveyorName || '—')}</div>
+            <div class="sve-ctx-foot">${esc(submittedDate)}</div>
+          </div>
+          <div class="sve-ctx-box">
+            <div class="sve-ctx-head"><span>Survey Module</span></div>
+            <div class="sve-ctx-val">${esc(moduleLabel)}</div>
+            <div class="sve-ctx-foot">${esc(typeKey)}</div>
+          </div>
+        </div>
       </div>
-    </form>
-  `;
 
-  const modal = document.getElementById('edit-survey-modal');
-  modal.classList.remove('hidden');
+      <div class="sve-card">
+        <div class="sve-stepper-head">
+          <div>
+            <h4>Survey Sections</h4>
+            <p>Select any step below to edit the parameters for that section</p>
+          </div>
+          <button type="button" class="btn ${showAllSections ? 'btn-primary' : 'btn-ghost'} btn-sm" id="sve-all-toggle">${showAllSections ? 'Single Section View' : 'All Sections'}</button>
+        </div>
+        <div class="sve-stepper">
+          ${sections.map((sec, idx) => `
+            <button type="button" class="sve-step-pill ${!showAllSections && idx === activeSectionIdx ? 'active' : ''}" data-sve-step="${idx}">
+              <span class="sve-step-check">&#10003;</span>
+              <span>${esc(sec.title)}</span>
+              <span class="sve-step-count">${sec.isSiteMeta ? 7 : sec.fields.length}</span>
+            </button>
+            ${idx < sections.length - 1 ? '<span class="sve-step-arrow">&rarr;</span>' : ''}`).join('')}
+        </div>
+      </div>
 
-  document.getElementById('edit-srv-cancel')?.addEventListener('click', () => {
-    modal.classList.add('hidden');
-    if (reopenDetail) openSurveyDetail(s);
-  });
+      ${visibleSections.map((sec) => {
+        const idx = sections.indexOf(sec);
+        return `
+          <div class="sve-card">
+            <div class="sve-editor-eyebrow">Section ${idx + 1} Editor</div>
+            <h3 class="sve-editor-title">${esc(sec.title)}</h3>
+            <p class="sve-editor-sub">${esc(sec.subtitle)}</p>
+            <div class="sve-rows">
+              ${sec.isSiteMeta ? renderSiteMetaRows() : sec.fields.map(renderRowControl).join('')}
+            </div>
+          </div>`;
+      }).join('')}
+    `;
 
-  document.getElementById('edit-survey-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const saveBtn = document.getElementById('edit-srv-save');
-    saveBtn.disabled = true;
-    saveBtn.textContent = 'Saving...';
-
-    const updatedAnswers = { ...answers };
-    modal.querySelectorAll('[data-edit-ans]').forEach((el) => {
-      const key = el.dataset.editAns;
-      const type = el.dataset.editType;
-      if (type === 'readonly') return;
-      if (type === 'boolean') {
-        updatedAnswers[key] = el.checked;
-      } else if (type === 'number') {
-        updatedAnswers[key] = el.value === '' ? '' : Number(el.value);
-      } else {
-        updatedAnswers[key] = el.value;
-      }
+    document.getElementById('sve-back-btn')?.addEventListener('click', () => exitEditor());
+    document.getElementById('sve-cancel-btn')?.addEventListener('click', () => exitEditor());
+    document.getElementById('sve-discard-draft')?.addEventListener('click', () => {
+      try { localStorage.removeItem(draftKey); } catch {}
+      savedDraft = null;
+      openEditSurveyModal(s, reopenDetail);
     });
-    modal.querySelectorAll('[data-edit-multi]').forEach((wrap) => {
-      const key = wrap.dataset.editMulti;
-      updatedAnswers[key] = [...wrap.querySelectorAll('input[type="checkbox"]:checked')].map((c) => c.value);
+    document.getElementById('sve-all-toggle')?.addEventListener('click', () => {
+      captureLiveInputs();
+      showAllSections = !showAllSections;
+      renderEditor();
     });
-
-    const payload = {
-      boreholeName: document.getElementById('edit-srv-bh-name').value.trim(),
-      province: document.getElementById('edit-srv-province').value.trim(),
-      district: document.getElementById('edit-srv-district').value.trim(),
-      municipality: document.getElementById('edit-srv-municipality').value.trim(),
-      answers: updatedAnswers,
-    };
-    const latVal = document.getElementById('edit-srv-lat').value;
-    const lonVal = document.getElementById('edit-srv-lon').value;
-    const accVal = document.getElementById('edit-srv-acc').value;
-    if (latVal !== '') payload.latitude = Number(latVal);
-    if (lonVal !== '') payload.longitude = Number(lonVal);
-    if (accVal !== '') payload.gpsAccuracy = Number(accVal);
-
-    try {
-      const res = await api(`/api/surveys/${encodeURIComponent(s.surveyId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
+    host.querySelectorAll('[data-sve-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        captureLiveInputs();
+        activeSectionIdx = Number(btn.dataset.sveStep || 0);
+        showAllSections = false;
+        renderEditor();
       });
-      modal.classList.add('hidden');
-      toast(`Survey ${s.surveyId} updated.`);
-      await refreshCurrentSurveyViews();
-      if (reopenDetail && res.survey) {
-        openSurveyDetail(res.survey, true);
+    });
+
+    // Re-render dependent cascading dropdowns automatically when a parent dropdown changes
+    const parentIds = new Set(sections.flatMap((sec) => sec.fields.filter((f) => f.dependsOn).map((f) => f.dependsOn)));
+    host.querySelectorAll('select[data-edit-ans]').forEach((sel) => {
+      if (!parentIds.has(sel.dataset.editAns)) return;
+      sel.addEventListener('change', () => {
+        captureLiveInputs();
+        renderEditor();
+      });
+    });
+
+    document.getElementById('sve-draft-btn')?.addEventListener('click', () => {
+      captureLiveInputs();
+      savedDraft = {
+        ...workingMeta,
+        answers: { ...workingAnswers },
+        savedAt: new Date().toISOString(),
+      };
+      try {
+        localStorage.setItem(draftKey, JSON.stringify(savedDraft));
+        toast('Draft saved locally. Click Save & Submit when ready to push.');
+      } catch {
+        toast('Could not save draft in browser storage.', true);
       }
-    } catch (err) {
-      toast(err.message, true);
-      saveBtn.disabled = false;
-      saveBtn.textContent = 'Save Changes';
-    }
-  });
+      renderEditor();
+    });
+
+    document.getElementById('sve-submit-btn')?.addEventListener('click', async () => {
+      captureLiveInputs();
+      const saveBtn = document.getElementById('sve-submit-btn');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+      }
+      if (workingMeta.customBoreholeId !== '') {
+        workingAnswers.borehole_code = workingMeta.customBoreholeId.trim();
+      }
+      const payload = {
+        boreholeName: String(workingMeta.boreholeName || '').trim(),
+        province: String(workingMeta.province || '').trim(),
+        district: String(workingMeta.district || '').trim(),
+        municipality: String(workingMeta.municipality || '').trim(),
+        answers: workingAnswers,
+      };
+      if (workingMeta.latitude !== '') payload.latitude = Number(workingMeta.latitude);
+      if (workingMeta.longitude !== '') payload.longitude = Number(workingMeta.longitude);
+      if (workingMeta.gpsAccuracy !== '') payload.gpsAccuracy = Number(workingMeta.gpsAccuracy);
+
+      try {
+        const res = await api(`/api/surveys/${encodeURIComponent(s.surveyId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        try { localStorage.removeItem(draftKey); } catch {}
+        toast(`${moduleLabel} ${s.surveyId} updated successfully.`);
+        await refreshCurrentSurveyViews();
+        exitEditor(res.survey || s);
+      } catch (err) {
+        toast(err.message || 'Could not save changes.', true);
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save & Submit';
+        }
+      }
+    });
+  };
+
+  renderEditor();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function csvCell(v) {
