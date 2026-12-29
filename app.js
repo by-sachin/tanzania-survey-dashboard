@@ -2093,7 +2093,7 @@ async function loadFormSchemaForSurvey(s) {
   if (state.cachedForms[type]?.length) return state.cachedForms[type];
 
   const staticPath = type === 'BASELINE'
-    ? 'data/forms/baseline_v2.json?v=20261230v6'
+    ? 'data/forms/baseline_v2.json?v=20261230v7'
     : type === 'REHAB'
       ? 'data/forms/rehab_v1.json?v=20261230v2'
       : 'data/forms/recce_v2.json?v=20261228v5';
