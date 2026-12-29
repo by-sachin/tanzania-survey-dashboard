@@ -774,6 +774,7 @@ const SECTION_META = {
   home: ['Home', 'Oyu Green — Tanzania Borehole Project command center & impact overview.', 'Home'],
   overview: ['Overview', 'Real-time summary of Recce, Baseline & Rehab field surveys across Tanzania.', 'Overview'],
   analytics: ['Graphs & Statistics', 'Configure monthly and yearly targets — all progress rings, charts, and Home lifecycle bars react automatically.', 'Graphs & Statistics'],
+  targets: ['Assign Monthly Targets', 'Assign separate monthly Recce, Baseline, and Rehab targets to each field surveyor and track achievement.', 'Assign Targets'],
   surveys: ['Survey Management', '', 'Surveys'],
   boreholes: ['Boreholes & GIS Map', 'Interactive spatial map and master dataset used for 500m GPS validation.', 'Boreholes & Map'],
   team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
@@ -830,6 +831,7 @@ async function switchSection(section) {
   if (section === 'home') await loadHome();
   if (section === 'overview') await loadOverview();
   if (section === 'analytics') await loadAnalytics();
+  if (section === 'targets') await loadTargets();
   if (section === 'surveys') await loadSurveys();
   if (section === 'team') await loadTeamMembers();
   if (section === 'attendance') await loadAttendance();
@@ -6955,6 +6957,239 @@ function exportAttendanceExcel() {
     a.click();
     URL.revokeObjectURL(url);
     toast('Exported CSV fallback (Excel library unavailable).');
+  }
+}
+
+// =========================================================================
+// Monthly Surveyor Targets Module (Recce / Baseline / Rehab)
+// =========================================================================
+const _tgtState = {
+  bound: false,
+  data: null,
+  editingId: '',
+};
+
+function currentMonthIso() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function tgtPct(done, target) {
+  if (!target || target <= 0) return null;
+  return Math.min(100, Math.round((done / target) * 100));
+}
+
+function tgtProgressCell(done, target, kind) {
+  const pct = tgtPct(done, target);
+  const label = pct === null ? (done > 0 ? `${done} done` : 'No target') : `${pct}%`;
+  const width = pct === null ? (done > 0 ? 100 : 0) : pct;
+  return `
+    <div class="tgt-prog-cell">
+      <div class="tgt-prog-top">
+        <span>${done} / ${target}</span>
+        <span class="muted" style="font-weight:500;">${esc(label)}</span>
+      </div>
+      <div class="tgt-prog-bar">
+        <div class="tgt-prog-fill ${kind}" style="width:${width}%;"></div>
+      </div>
+    </div>`;
+}
+
+function tgtStatusPill(row) {
+  const hasTarget = (row.recceTarget + row.baselineTarget + row.rehabTarget) > 0;
+  if (!row.id || !hasTarget) return '<span class="pill pill-info">No Target</span>';
+  const recceOk = row.recceTarget === 0 || row.recceAchieved >= row.recceTarget;
+  const baseOk = row.baselineTarget === 0 || row.baselineAchieved >= row.baselineTarget;
+  const rehabOk = row.rehabTarget === 0 || row.rehabAchieved >= row.rehabTarget;
+  if (recceOk && baseOk && rehabOk) return '<span class="pill pill-success">Achieved</span>';
+  const pct = tgtPct(row.totalAchieved, row.totalTarget) || 0;
+  if (pct >= 50) return '<span class="pill pill-warning">In Progress</span>';
+  return '<span class="pill pill-danger">Behind</span>';
+}
+
+function initTargetsControls() {
+  if (_tgtState.bound) return;
+  _tgtState.bound = true;
+
+  const defMonth = currentMonthIso();
+  const inMonth = document.getElementById('tgt-input-month');
+  const fltMonth = document.getElementById('tgt-filter-month');
+  if (inMonth && !inMonth.value) inMonth.value = defMonth;
+  if (fltMonth && !fltMonth.value) fltMonth.value = defMonth;
+
+  document.getElementById('tgt-filter-month')?.addEventListener('change', () => {
+    const fm = document.getElementById('tgt-filter-month')?.value;
+    const im = document.getElementById('tgt-input-month');
+    if (fm && im && !_tgtState.editingId) im.value = fm;
+    loadTargets();
+  });
+  document.getElementById('tgt-filter-user')?.addEventListener('change', () => loadTargets());
+  document.getElementById('tgt-refresh-btn')?.addEventListener('click', () => loadTargets());
+  document.getElementById('tgt-reset-btn')?.addEventListener('click', resetTargetForm);
+
+  document.getElementById('tgt-form')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const userId = document.getElementById('tgt-input-user')?.value || '';
+    const month = document.getElementById('tgt-input-month')?.value || currentMonthIso();
+    const recceTarget = Math.max(0, Math.floor(Number(document.getElementById('tgt-input-recce')?.value || 0)));
+    const baselineTarget = Math.max(0, Math.floor(Number(document.getElementById('tgt-input-baseline')?.value || 0)));
+    const rehabTarget = Math.max(0, Math.floor(Number(document.getElementById('tgt-input-rehab')?.value || 0)));
+    const notes = (document.getElementById('tgt-input-notes')?.value || '').trim();
+    if (!userId) { toast('Please select a surveyor.', true); return; }
+
+    const saveBtn = document.getElementById('tgt-save-btn');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+    try {
+      await api('/api/targets', {
+        method: 'POST',
+        body: JSON.stringify({ userId, month, recceTarget, baselineTarget, rehabTarget, notes }),
+      });
+      toast('Monthly target saved!');
+      const flt = document.getElementById('tgt-filter-month');
+      if (flt) flt.value = month;
+      resetTargetForm();
+      await loadTargets();
+    } catch (err) {
+      toast(err.message || 'Could not save target.', true);
+    } finally {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Target'; }
+    }
+  });
+
+  document.getElementById('tgt-table-body')?.addEventListener('click', async (ev) => {
+    const editBtn = ev.target.closest('[data-tgt-edit]');
+    if (editBtn) {
+      const uid = editBtn.dataset.tgtUser || '';
+      const pool = (_tgtState.data?.targets || []).concat(_tgtState.data?.unassignedMembers || []);
+      const row = pool.find((r) => String(r.userId) === String(uid));
+      if (!row) return;
+      _tgtState.editingId = row.id || '';
+      document.getElementById('tgt-form-title').textContent = row.id ? `Edit Target — ${row.memberName}` : `Assign Target — ${row.memberName}`;
+      document.getElementById('tgt-input-user').value = row.userId;
+      document.getElementById('tgt-input-month').value = row.month || currentMonthIso();
+      document.getElementById('tgt-input-recce').value = row.recceTarget ?? 0;
+      document.getElementById('tgt-input-baseline').value = row.baselineTarget ?? 0;
+      document.getElementById('tgt-input-rehab').value = row.rehabTarget ?? 0;
+      document.getElementById('tgt-input-notes').value = row.notes || '';
+      document.getElementById('tgt-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const delBtn = ev.target.closest('[data-tgt-delete]');
+    if (delBtn) {
+      const id = delBtn.dataset.tgtDelete;
+      if (!id) return;
+      if (!window.confirm('Delete this monthly target assignment?')) return;
+      try {
+        await api(`/api/targets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        toast('Target removed.');
+        await loadTargets();
+      } catch (err) {
+        toast(err.message || 'Could not delete target.', true);
+      }
+    }
+  });
+}
+
+function resetTargetForm() {
+  _tgtState.editingId = '';
+  const title = document.getElementById('tgt-form-title');
+  if (title) title.textContent = 'Assign Monthly Target';
+  const u = document.getElementById('tgt-input-user');
+  if (u) u.value = '';
+  const fm = document.getElementById('tgt-filter-month')?.value;
+  const im = document.getElementById('tgt-input-month');
+  if (im) im.value = fm || currentMonthIso();
+  document.getElementById('tgt-input-recce').value = '0';
+  document.getElementById('tgt-input-baseline').value = '0';
+  document.getElementById('tgt-input-rehab').value = '0';
+  document.getElementById('tgt-input-notes').value = '';
+}
+
+function populateTargetSurveyorDropdowns(members) {
+  const list = (members || []).slice().sort((a, b) => String(a.fullName || '').localeCompare(String(b.fullName || '')));
+  const inSel = document.getElementById('tgt-input-user');
+  const fltSel = document.getElementById('tgt-filter-user');
+  if (inSel) {
+    const prev = inSel.value;
+    inSel.innerHTML = '<option value="">Select surveyor...</option>' +
+      list.map((m) => `<option value="${esc(m.id)}">${esc(m.fullName)}</option>`).join('');
+    if (prev && list.some((m) => String(m.id) === String(prev))) inSel.value = prev;
+  }
+  if (fltSel) {
+    const prev = fltSel.value;
+    fltSel.innerHTML = '<option value="">All Surveyors</option>' +
+      list.map((m) => `<option value="${esc(m.id)}">${esc(m.fullName)}</option>`).join('');
+    if (prev && list.some((m) => String(m.id) === String(prev))) fltSel.value = prev;
+  }
+}
+
+function renderTargets(data) {
+  const t = data?.totals || {};
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('tgt-kpi-assigned', t.assignedCount ?? 0);
+  set('tgt-kpi-month-sub', data?.month || currentMonthIso());
+  set('tgt-kpi-recce', `${t.recceAchieved ?? 0} / ${t.recceTarget ?? 0}`);
+  set('tgt-kpi-baseline', `${t.baselineAchieved ?? 0} / ${t.baselineTarget ?? 0}`);
+  set('tgt-kpi-rehab', `${t.rehabAchieved ?? 0} / ${t.rehabTarget ?? 0}`);
+  const rPct = tgtPct(t.recceAchieved ?? 0, t.recceTarget ?? 0);
+  const bPct = tgtPct(t.baselineAchieved ?? 0, t.baselineTarget ?? 0);
+  const hPct = tgtPct(t.rehabAchieved ?? 0, t.rehabTarget ?? 0);
+  set('tgt-kpi-recce-pct', rPct === null ? 'No target set' : `${rPct}% achieved`);
+  set('tgt-kpi-baseline-pct', bPct === null ? 'No target set' : `${bPct}% achieved`);
+  set('tgt-kpi-rehab-pct', hPct === null ? 'No target set' : `${hPct}% achieved`);
+
+  populateTargetSurveyorDropdowns(data?.members || []);
+
+  const assigned = data?.targets || [];
+  const unassigned = data?.unassignedMembers || [];
+  const allRows = assigned.concat(unassigned);
+  set('tgt-table-count', `${assigned.length} assigned · ${unassigned.length} unassigned`);
+
+  const tbody = document.getElementById('tgt-table-body');
+  if (!tbody) return;
+  if (!allRows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:24px;">No surveyors found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = allRows.map((r) => {
+    const overall = tgtPct(r.totalAchieved || 0, r.totalTarget || 0);
+    return `
+      <tr class="${r.id ? '' : 'tgt-row-unassigned'}">
+        <td><strong>${esc(r.memberName || '—')}</strong><div class="muted small">${esc(r.month || '')}</div></td>
+        <td>${tgtProgressCell(r.recceAchieved || 0, r.recceTarget || 0, 'recce')}</td>
+        <td>${tgtProgressCell(r.baselineAchieved || 0, r.baselineTarget || 0, 'baseline')}</td>
+        <td>${tgtProgressCell(r.rehabAchieved || 0, r.rehabTarget || 0, 'rehab')}</td>
+        <td><strong>${overall === null ? '—' : `${overall}%`}</strong></td>
+        <td>${tgtStatusPill(r)}</td>
+        <td class="small muted">${esc(r.notes || '—')}</td>
+        <td>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-outline btn-xs" data-tgt-edit="1" data-tgt-user="${esc(r.userId)}">${r.id ? 'Edit' : 'Set Target'}</button>
+            ${r.id ? `<button type="button" class="btn btn-ghost btn-xs" style="color:#b91c1c;" data-tgt-delete="${esc(r.id)}">Delete</button>` : ''}
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+async function loadTargets() {
+  initTargetsControls();
+  const month = document.getElementById('tgt-filter-month')?.value || currentMonthIso();
+  const userId = document.getElementById('tgt-filter-user')?.value || '';
+  const qs = new URLSearchParams({ month });
+  if (userId) qs.set('userId', userId);
+  try {
+    const data = await api(`/api/targets?${qs.toString()}`);
+    _tgtState.data = data;
+    renderTargets(data);
+  } catch (err) {
+    const tbody = document.getElementById('tgt-table-body');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:#b91c1c;">${esc(err.message || 'Targets endpoint unavailable. Redeploy Code.gs to enable.')}</td></tr>`;
+    toast(err.message || 'Could not load targets.', true);
   }
 }
 

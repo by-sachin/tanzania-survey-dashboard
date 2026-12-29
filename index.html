@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261229x" />
+  <link rel="stylesheet" href="styles.css?v=20261230b" />
 </head>
 <body>
   <!-- Login View -->
@@ -218,6 +218,12 @@
             <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
           </svg>
           <span class="nav-label">Graphs &amp; Statistics</span>
+        </button>
+        <button class="nav-item" data-section="targets" title="Assign Targets">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" />
+          </svg>
+          <span class="nav-label">Assign Targets</span>
         </button>
         <button class="nav-item" data-section="form-builder" title="Form Builder">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -817,6 +823,106 @@
             </div>
           </div>
           <div id="an-regions-list" class="an-regions-list"></div>
+        </div>
+      </section>
+
+      <!-- SECTION 1D: ASSIGN MONTHLY TARGETS -->
+      <section id="section-targets" class="section-panel hidden">
+        <div class="tgt-kpi-grid">
+          <div class="tgt-kpi-card">
+            <div class="tgt-kpi-label">Surveyors Assigned</div>
+            <div class="tgt-kpi-val" id="tgt-kpi-assigned">0</div>
+            <div class="tgt-kpi-sub" id="tgt-kpi-month-sub">Selected month</div>
+          </div>
+          <div class="tgt-kpi-card is-recce">
+            <div class="tgt-kpi-label">Recce Target</div>
+            <div class="tgt-kpi-val" id="tgt-kpi-recce">0 / 0</div>
+            <div class="tgt-kpi-sub" id="tgt-kpi-recce-pct">0% achieved</div>
+          </div>
+          <div class="tgt-kpi-card is-baseline">
+            <div class="tgt-kpi-label">Baseline Target</div>
+            <div class="tgt-kpi-val" id="tgt-kpi-baseline">0 / 0</div>
+            <div class="tgt-kpi-sub" id="tgt-kpi-baseline-pct">0% achieved</div>
+          </div>
+          <div class="tgt-kpi-card is-rehab">
+            <div class="tgt-kpi-label">Rehab Target</div>
+            <div class="tgt-kpi-val" id="tgt-kpi-rehab">0 / 0</div>
+            <div class="tgt-kpi-sub" id="tgt-kpi-rehab-pct">0% achieved</div>
+          </div>
+        </div>
+
+        <div class="card tgt-form-card">
+          <div class="card-header">
+            <div>
+              <h3 id="tgt-form-title">Assign Monthly Target</h3>
+              <div class="card-header-sub">Select a surveyor and set separate monthly targets for Recce, Baseline, and Rehab (supports 0).</div>
+            </div>
+          </div>
+          <form id="tgt-form" class="tgt-form-grid">
+            <label class="field">
+              <span>Surveyor</span>
+              <select id="tgt-input-user" required>
+                <option value="">Select surveyor...</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Month</span>
+              <input id="tgt-input-month" type="month" required />
+            </label>
+            <label class="field">
+              <span>Recce Target</span>
+              <input id="tgt-input-recce" type="number" min="0" step="1" value="0" required />
+            </label>
+            <label class="field">
+              <span>Baseline Target</span>
+              <input id="tgt-input-baseline" type="number" min="0" step="1" value="0" required />
+            </label>
+            <label class="field">
+              <span>Rehab Target</span>
+              <input id="tgt-input-rehab" type="number" min="0" step="1" value="0" required />
+            </label>
+            <label class="field tgt-notes-field">
+              <span>Notes (Optional)</span>
+              <input id="tgt-input-notes" type="text" maxlength="300" placeholder="e.g. Focus on Uvinza priority sites" />
+            </label>
+            <div class="tgt-form-actions">
+              <button type="submit" class="btn btn-primary" id="tgt-save-btn">Save Target</button>
+              <button type="button" class="btn btn-ghost" id="tgt-reset-btn">Clear</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-header tgt-table-header">
+            <div>
+              <h3>Surveyor Target Progress</h3>
+              <div class="card-header-sub" id="tgt-table-count">0 assigned</div>
+            </div>
+            <div class="tgt-toolbar">
+              <input id="tgt-filter-month" type="month" aria-label="Filter by month" />
+              <select id="tgt-filter-user" aria-label="Filter by surveyor">
+                <option value="">All Surveyors</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="tgt-refresh-btn">Refresh</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="targets-table">
+              <thead>
+                <tr>
+                  <th>Surveyor</th>
+                  <th>Recce</th>
+                  <th>Baseline</th>
+                  <th>Rehab</th>
+                  <th>Overall</th>
+                  <th>Status</th>
+                  <th>Notes</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="tgt-table-body"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -1781,6 +1887,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261230a"></script>
+  <script defer src="app.js?v=20261230b"></script>
 </body>
 </html>
