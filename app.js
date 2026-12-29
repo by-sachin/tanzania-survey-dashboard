@@ -6141,7 +6141,10 @@ function makeAttPinIcon(color) {
 function renderAttendanceMapAndTimeline(detail) {
   const att = detail?.attendance;
   const events = Array.isArray(detail?.events) ? detail.events : [];
-  const timeline = Array.isArray(detail?.timeline) ? detail.timeline : events.filter((e) => e.eventType !== 'GPS_POINT');
+  const rawTimeline = Array.isArray(detail?.timeline) ? detail.timeline : events.filter((e) => e.eventType !== 'GPS_POINT');
+  // Merge redundant LOCATION_VISITED entries when a SURVEY_SUBMITTED event exists for the same borehole
+  const surveyBhSet = new Set(rawTimeline.filter((e) => String(e.eventType || '').toUpperCase() === 'SURVEY_SUBMITTED' && e.boreholeId).map((e) => e.boreholeId));
+  const timeline = rawTimeline.filter((e) => !(String(e.eventType || '').toUpperCase() === 'LOCATION_VISITED' && surveyBhSet.has(e.boreholeId)));
 
   const mapTitle = document.getElementById('att-map-title');
   const mapSub = document.getElementById('att-map-sub');
@@ -6158,7 +6161,7 @@ function renderAttendanceMapAndTimeline(detail) {
   if (mapTitle) mapTitle.textContent = `${att.memberName} — GPS Route (${att.attendanceDate})`;
   if (mapSub) mapSub.textContent = `${attFmtTime(att.startTime)} → ${att.endTime ? attFmtTime(att.endTime) : 'Active'} · ${attFmtDist(att.summary?.totalDistanceMeters || att.totalDistanceMeters)} · ${att.summary?.locationsVisited || 0} unique locations`;
   if (tlTitle) tlTitle.textContent = `Activity Timeline — ${att.memberName}`;
-  if (tlSub) tlSub.textContent = `${att.attendanceDate} · ${events.length - timeline.length} background GPS trail points`;
+  if (tlSub) tlSub.textContent = `${att.attendanceDate} · ${events.filter((e) => e.eventType === 'GPS_POINT').length} background GPS trail points`;
   if (tlCount) tlCount.textContent = `${timeline.length} event${timeline.length === 1 ? '' : 's'}`;
 
   if (tlHost) {
@@ -6169,9 +6172,9 @@ function renderAttendanceMapAndTimeline(detail) {
         const et = String(ev.eventType || '').toUpperCase();
         const dotCls = et === 'ATTENDANCE_STARTED' ? 'green' : et === 'SURVEY_SUBMITTED' ? 'yellow' : et === 'ATTENDANCE_ENDED' ? 'red' : 'blue';
         const label = et === 'ATTENDANCE_STARTED'
-          ? 'Attendance Started'
+          ? 'Day Started'
           : et === 'ATTENDANCE_ENDED'
-            ? 'Attendance Ended'
+            ? 'Work Ended'
             : et === 'SURVEY_SUBMITTED'
               ? `${ev.surveyType ? ev.surveyType.charAt(0) + ev.surveyType.slice(1).toLowerCase() : 'Survey'} Submitted`
               : 'Location Visited';
@@ -6208,6 +6211,7 @@ function renderAttendanceMapAndTimeline(detail) {
     pathCoords.push([lat, lon]);
     const et = String(ev.eventType || '').toUpperCase();
     if (et === 'GPS_POINT') return;
+    if (et === 'LOCATION_VISITED' && surveyBhSet.has(ev.boreholeId)) return;
 
     const color = et === 'ATTENDANCE_STARTED'
       ? '#16a34a'
