@@ -2093,7 +2093,7 @@ async function loadFormSchemaForSurvey(s) {
   if (state.cachedForms[type]?.length) return state.cachedForms[type];
 
   const staticPath = type === 'BASELINE'
-    ? 'data/forms/baseline_v2.json?v=20261230v5'
+    ? 'data/forms/baseline_v2.json?v=20261230v6'
     : type === 'REHAB'
       ? 'data/forms/rehab_v1.json?v=20261230v2'
       : 'data/forms/recce_v2.json?v=20261228v5';
@@ -3274,7 +3274,9 @@ async function openEditSurveyModal(s, reopenDetail = false) {
             <h3 class="sve-editor-title">${esc(sec.title)}</h3>
             <p class="sve-editor-sub">${esc(sec.subtitle)}</p>
             <div class="sve-rows">
-              ${sec.isSiteMeta ? renderSiteMetaRows() : sec.fields.map(renderRowControl).join('')}
+              ${sec.isSiteMeta
+                ? renderSiteMetaRows()
+                : sec.fields.filter((f) => isFormFieldVisible(f, workingAnswers)).map(renderRowControl).join('')}
             </div>
           </div>`;
       }).join('')}
@@ -3384,8 +3386,20 @@ async function openEditSurveyModal(s, reopenDetail = false) {
       });
     });
 
-    // Re-render dependent cascading dropdowns automatically when a parent dropdown changes
-    const parentIds = new Set(sections.flatMap((sec) => sec.fields.filter((f) => f.dependsOn).map((f) => f.dependsOn)));
+    // Re-render dependent cascading dropdowns & conditional showIf fields when a parent dropdown changes
+    const parentIds = new Set();
+    const collectShowIfParents = (cond) => {
+      if (!cond) return;
+      if (cond.fieldId) parentIds.add(cond.fieldId);
+      if (Array.isArray(cond.all)) cond.all.forEach(collectShowIfParents);
+      if (Array.isArray(cond.any)) cond.any.forEach(collectShowIfParents);
+    };
+    sections.forEach((sec) => {
+      sec.fields.forEach((f) => {
+        if (f.dependsOn) parentIds.add(f.dependsOn);
+        if (f.showIf) collectShowIfParents(f.showIf);
+      });
+    });
     host.querySelectorAll('select[data-edit-ans]').forEach((sel) => {
       if (!parentIds.has(sel.dataset.editAns)) return;
       sel.addEventListener('change', () => {
