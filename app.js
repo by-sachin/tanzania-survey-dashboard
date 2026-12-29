@@ -3091,16 +3091,27 @@ async function openEditSurveyModal(s, reopenDetail = false) {
           <span>Confirmed / Yes</span>
         </label>`;
     } else if (field.type === 'photo') {
-      const urls = parseUrlList(rawVal);
-      if (!urls.length && Array.isArray(s.photos)) {
+      const rawUrls = parseUrlList(rawVal);
+      if (!rawUrls.length && Array.isArray(s.photos)) {
         const fidLow = String(id || '').toLowerCase();
         s.photos.forEach((p) => {
           const pHint = `${p?.fieldId || ''} ${p?.fileName || ''}`.toLowerCase();
           if (p?.url && (pHint.includes(fidLow) || (fidLow.includes('front') && pHint.includes('front')) || (fidLow.includes('additional') && pHint.includes('additional')))) {
-            if (!urls.includes(p.url)) urls.push(p.url);
+            if (!rawUrls.includes(p.url)) rawUrls.push(p.url);
           }
         });
       }
+      // Deduplicate by Drive fileId/URL so the same photo never renders twice
+      const seenKeys = new Set();
+      const urls = rawUrls.filter((u) => {
+        const m = String(u).match(/\/d\/([a-zA-Z0-9_-]{10,})/) || String(u).match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+        const key = m ? `id:${m[1]}` : String(u).trim();
+        if (seenKeys.has(key)) return false;
+        seenKeys.add(key);
+        return true;
+      });
+      const maxPhotos = Number(field.maxPhotos || 0) > 0 ? Number(field.maxPhotos) : 4;
+      const canAddMore = urls.length < maxPhotos;
       ctrl = `
         <div class="sve-photo-list" data-sve-photo-field="${esc(id)}">
           ${urls.map((u, idx) => {
@@ -3119,7 +3130,7 @@ async function openEditSurveyModal(s, reopenDetail = false) {
                 </div>
               </div>`;
           }).join('')}
-          <button type="button" class="btn btn-secondary btn-xs sve-add-photo-btn" data-sve-replace-field="${esc(id)}" data-sve-old-url="">+ Upload New Photo</button>
+          ${canAddMore ? `<button type="button" class="btn btn-secondary btn-xs sve-add-photo-btn" data-sve-replace-field="${esc(id)}" data-sve-old-url="">+ Upload New Photo</button>` : ''}
         </div>`;
     } else {
       ctrl = `<input type="text" data-edit-ans="${esc(id)}" data-edit-type="text" value="${esc(strVal)}" />`;
@@ -3333,7 +3344,7 @@ async function openEditSurveyModal(s, reopenDetail = false) {
             if (newUrl) {
               const prevUrls = parseUrlList(workingAnswers[fieldId]);
               if (oldUrl) {
-                const nextUrls = prevUrls.map((u) => (u === oldUrl ? newUrl : u));
+                const nextUrls = Array.from(new Set(prevUrls.map((u) => (u === oldUrl ? newUrl : u))));
                 if (!nextUrls.includes(newUrl)) nextUrls.push(newUrl);
                 workingAnswers[fieldId] = nextUrls.join('\n');
                 if (Array.isArray(s.photos)) {
@@ -3342,15 +3353,15 @@ async function openEditSurveyModal(s, reopenDetail = false) {
                   else s.photos.push({ fieldId, fileName: file.name, url: newUrl });
                 }
               } else {
-                prevUrls.push(newUrl);
-                workingAnswers[fieldId] = prevUrls.join('\n');
+                const nextUrls = Array.from(new Set([...prevUrls, newUrl]));
+                workingAnswers[fieldId] = nextUrls.join('\n');
                 if (!Array.isArray(s.photos)) s.photos = [];
                 s.photos.push({ fieldId, fileName: file.name, url: newUrl });
               }
               if (res?.survey) {
                 Object.assign(s, res.survey);
                 if (res.survey.answers && res.survey.answers[fieldId] !== undefined) {
-                  workingAnswers[fieldId] = res.survey.answers[fieldId];
+                  workingAnswers[fieldId] = Array.from(new Set(parseUrlList(res.survey.answers[fieldId]))).join('\n');
                 }
               }
             }
