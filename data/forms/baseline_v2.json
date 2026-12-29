@@ -4,7 +4,6 @@
   {"id":"q33_respondent_name","label":"Respondent Name","type":"text","required":true},
   {"id":"q34_gender","label":"Gender","type":"dropdown","required":true,"options":["Male","Female"]},
   {"id":"q35_contact_number","label":"Contact Number","type":"number","required":false},
-  {"id":"survey_method","label":"Survey Method","type":"dropdown","required":true,"options":["In-Person Interview","Phone Interview","Community Meeting","Other"]},
   {"id":"q37_community_type","label":"Type of Community","type":"dropdown","required":true,"options":["Rural","Urban","Semi-Urban"],"scoreMap":{"Rural":2,"Urban":0,"Semi-Urban":1}},
   {"id":"q38_household_members","label":"Number of Household Members","type":"number","required":true,"min":1,"max":100},
   {"id":"national_id","label":"National ID","type":"text","required":false},

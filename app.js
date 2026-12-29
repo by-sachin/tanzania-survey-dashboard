@@ -2093,7 +2093,7 @@ async function loadFormSchemaForSurvey(s) {
   if (state.cachedForms[type]?.length) return state.cachedForms[type];
 
   const staticPath = type === 'BASELINE'
-    ? 'data/forms/baseline_v2.json?v=20261230v8'
+    ? 'data/forms/baseline_v2.json?v=20261230v9'
     : type === 'REHAB'
       ? 'data/forms/rehab_v1.json?v=20261230v2'
       : 'data/forms/recce_v2.json?v=20261228v5';
@@ -3626,7 +3626,6 @@ const BASELINE_EXPORT_SPEC = [
   ['Household Baseline Survey :: Respondent Name [respondent_name]', (s, a) => a.respondent_name || a.q33_respondent_name || ''],
   ['Household Baseline Survey :: Gender [gender]', (s, a) => a.gender || a.q34_gender || ''],
   ['Household Baseline Survey :: Contact Number [contact_number]', (s, a) => a.contact_number || a.q35_contact_number || ''],
-  ['Household Baseline Survey :: Survey Method [survey_method]', (s, a) => a.survey_method || a.q36_survey_method || ''],
   ['Household Baseline Survey :: Type of Community [community_type]', (s, a) => a.community_type || a.q37_community_type || ''],
   ['Household Baseline Survey :: Number of Household Members [household_members]', (s, a) => a.household_members ?? a.q38_household_members ?? ''],
   ['Household Baseline Survey :: National ID [national_id]', (s, a) => a.national_id || a.q_national_id || ''],
