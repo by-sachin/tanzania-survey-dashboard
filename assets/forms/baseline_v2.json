@@ -8,7 +8,7 @@
   {"id":"q37_community_type","label":"Type of Community","type":"dropdown","required":true,"options":["Rural","Urban","Semi-Urban"],"scoreMap":{"Rural":2,"Urban":0,"Semi-Urban":1}},
   {"id":"q38_household_members","label":"Number of Household Members","type":"number","required":true,"min":1,"max":100},
   {"id":"national_id","label":"National ID","type":"text","required":false},
-  {"id":"national_id_image","label":"National ID Image","type":"photo","required":false,"minPhotos":0,"maxPhotos":2},
+  {"id":"national_id_image","label":"National ID Image","type":"photo","required":false,"minPhotos":0,"maxPhotos":1},
   {"id":"country","label":"Country","type":"text","required":true,"defaultValue":"Tanzania"},
   {"id":"province","label":"Province","type":"readonly","required":false,"prefill":"province"},
   {"id":"district_municipality","label":"District Municipality","type":"readonly","required":false,"prefill":"district"},
