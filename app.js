@@ -4364,6 +4364,32 @@ document.querySelectorAll('#main-nav .nav-item').forEach((btn) => {
   btn.addEventListener('click', () => switchSection(btn.dataset.section));
 });
 
+// Collapsible Sidebar (Icon-Only Rail)
+(function initSidebarToggle() {
+  const shell = document.getElementById('app-shell');
+  const toggleBtn = document.getElementById('sidebar-toggle-btn');
+  if (!shell || !toggleBtn) return;
+  const KEY = 'oyu_sidebar_collapsed_v1';
+  const apply = (collapsed) => {
+    shell.classList.toggle('sidebar-collapsed', collapsed);
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    toggleBtn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    toggleBtn.setAttribute('title', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    const badgeEl = document.getElementById('onedrive-badge');
+    const statusRow = badgeEl?.closest('.status-row');
+    if (statusRow && badgeEl) statusRow.title = badgeEl.textContent || '';
+  };
+  let saved = false;
+  try { saved = localStorage.getItem(KEY) === '1'; } catch {}
+  apply(saved);
+  toggleBtn.addEventListener('click', () => {
+    const next = !shell.classList.contains('sidebar-collapsed');
+    apply(next);
+    try { localStorage.setItem(KEY, next ? '1' : '0'); } catch {}
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 260);
+  });
+})();
+
 // Basemap switcher buttons (Overview & Boreholes maps)
 document.querySelectorAll('[data-basemap-group]').forEach((group) => {
   const mapId = group.dataset.basemapGroup;

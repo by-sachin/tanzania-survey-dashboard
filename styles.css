@@ -5520,3 +5520,130 @@ textarea:focus {
 @media (max-width: 720px) {
   .an-targets-grid { grid-template-columns: 1fr; }
 }
+
+/* ================================================================
+   Collapsible Icon-Rail Sidebar & Slim Scrollbar
+   ================================================================ */
+.sidebar {
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), padding 0.24s ease;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(153, 246, 228, 0.28) transparent;
+}
+.sidebar::-webkit-scrollbar { width: 5px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb {
+  background: rgba(153, 246, 228, 0.26);
+  border-radius: 999px;
+}
+.sidebar::-webkit-scrollbar-thumb:hover { background: rgba(153, 246, 228, 0.46); }
+
+.sidebar-brand {
+  justify-content: space-between;
+  gap: 8px;
+}
+.sidebar-brand-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.brand-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sidebar-toggle-btn {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(153, 246, 228, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(240, 253, 250, 0.9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.24s ease;
+}
+.sidebar-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(94, 234, 212, 0.5);
+  color: #ffffff;
+}
+.sidebar-toggle-btn svg {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-item .icon { flex-shrink: 0; }
+.nav-item .nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Collapsed State — Icon-Only Rail */
+.app-shell.sidebar-collapsed .sidebar {
+  width: 74px;
+  padding: 16px 10px;
+}
+.app-shell.sidebar-collapsed .sidebar-brand {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 4px 0 14px;
+}
+.app-shell.sidebar-collapsed .brand-text { display: none; }
+.app-shell.sidebar-collapsed .sidebar-toggle-btn svg {
+  transform: rotate(180deg);
+}
+.app-shell.sidebar-collapsed .nav-divider {
+  font-size: 0;
+  height: 1px;
+  margin: 10px 8px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.14);
+}
+.app-shell.sidebar-collapsed .nav-item {
+  justify-content: center;
+  padding: 10px;
+  gap: 0;
+}
+.app-shell.sidebar-collapsed .nav-item:hover {
+  transform: none;
+}
+.app-shell.sidebar-collapsed .nav-item .nav-label {
+  display: none;
+}
+.app-shell.sidebar-collapsed .nav-item .icon {
+  width: 20px;
+  height: 20px;
+}
+.app-shell.sidebar-collapsed .sidebar-footer {
+  padding: 12px 0 2px;
+  align-items: center;
+}
+.app-shell.sidebar-collapsed .status-row {
+  justify-content: center;
+  padding: 8px;
+  width: 100%;
+}
+.app-shell.sidebar-collapsed #onedrive-badge {
+  display: none;
+}
+.app-shell.sidebar-collapsed .user-card {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 0;
+}
+.app-shell.sidebar-collapsed .user-meta { display: none; }
+.app-shell.sidebar-collapsed .sidebar-credit {
+  justify-content: center;
+  padding: 8px;
+  width: 100%;
+}
+.app-shell.sidebar-collapsed .sidebar-credit-text { display: none; }
