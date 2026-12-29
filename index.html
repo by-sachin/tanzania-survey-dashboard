@@ -1742,90 +1742,11 @@
 
       <!-- SECTION 6: APP UPDATES -->
       <section id="section-updates" class="section-panel hidden">
-        <div class="card">
+        <div id="latest-release-card" class="card">
           <div class="card-header">
-            <div>
-              <h3>Publish Android App Update</h3>
-              <div class="card-header-sub">Upload a new <code>.apk</code> build — field devices detect and prompt automatically.</div>
-            </div>
+            <h3>Current Live Version</h3>
             <span id="latest-release-badge" class="pill pill-neutral">Checking...</span>
           </div>
-
-          <form id="release-upload-form">
-            <div id="cloud-release-meta" class="hidden" style="margin-bottom:14px;">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
-                <label class="field" style="margin:0;">
-                  <span>Version Name</span>
-                  <input id="rel-version-name" type="text" placeholder="e.g. 1.2" />
-                </label>
-                <label class="field" style="margin:0;">
-                  <span>Build Number</span>
-                  <input id="rel-version-code" type="number" min="1" step="1" placeholder="e.g. 3" />
-                </label>
-              </div>
-              <label class="field" style="margin-bottom:10px;">
-                <span>Release Notes <span class="muted">(optional)</span></span>
-                <input id="rel-notes" type="text" placeholder="Bug fixes, new features..." />
-              </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;margin-bottom:12px;cursor:pointer;">
-                <input id="rel-force-update" type="checkbox" style="width:auto;" />
-                <span><strong>Force update</strong> — users must install before continuing</span>
-              </label>
-
-              <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-2, #f8fafc);">
-                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-                  <span style="font-size:0.8rem;font-weight:600;">One-Time GitHub Publish Token</span>
-                  <span style="display:flex;align-items:center;gap:8px;">
-                    <span id="gh-token-status" class="pill pill-warning" style="font-size:0.68rem;">Not set</span>
-                    <button id="gh-token-clear" type="button" class="btn btn-ghost btn-xs hidden">Clear</button>
-                  </span>
-                </div>
-                <div style="display:flex;gap:8px;align-items:center;">
-                  <input id="gh-token-input" type="password" autocomplete="off" placeholder="github_pat_... (stored only in this browser)" style="flex:1;min-width:0;" />
-                  <button id="gh-token-save" type="button" class="btn btn-outline btn-sm">Save</button>
-                </div>
-                <div class="muted" style="font-size:0.72rem;margin-top:6px;line-height:1.45;">
-                  <strong>Easiest (1-click):</strong> open
-                  <a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=OyuGreen-Dashboard-APK" target="_blank" rel="noopener noreferrer">Create Classic Token (<code>repo</code> pre-selected)</a>,
-                  scroll down, click <strong>Generate token</strong>, copy it, and paste above.<br />
-                  <em>Fine-grained alternative:</em>
-                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Fine-grained Tokens</a>
-                  → <strong>Only select repositories → <code>tanzania-survey-dashboard</code></strong>
-                  → <strong>Repository permissions → Contents: Read and write</strong>.
-                  Saved only in this browser — never committed or shared.
-                </div>
-                <div id="gh-token-feedback" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;font-size:0.74rem;line-height:1.45;"></div>
-              </div>
-            </div>
-            <label id="rel-dropzone" for="rel-file" class="dropzone">
-              <span class="dropzone-icon">
-                <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
-              </span>
-              <span id="rel-file-label" class="dropzone-title">Select or drop an APK file</span>
-              <span id="rel-file-sub" class="dropzone-sub">Android package (.apk) · maximum 200 MB</span>
-              <input id="rel-file" type="file" accept=".apk,application/vnd.android.package-archive" required style="display:none;" />
-            </label>
-
-            <div id="rel-progress-wrap" class="upload-progress hidden">
-              <div class="upload-progress-meta">
-                <span id="rel-progress-label">Uploading update...</span>
-                <span id="rel-progress-pct" class="tabular">0%</span>
-              </div>
-              <div class="progress-track">
-                <div id="rel-progress-bar" class="progress-bar"></div>
-              </div>
-            </div>
-
-            <div style="display:flex;justify-content:flex-end;margin-top:16px;">
-              <button id="rel-upload-btn" type="submit" class="btn btn-primary">Upload &amp; Publish</button>
-            </div>
-          </form>
-        </div>
-
-        <div id="latest-release-card" class="card">
-          <div class="card-header"><h3>Current Live Version</h3></div>
           <div id="latest-release-body" class="small muted">Loading...</div>
         </div>
 
