@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261230g" />
+  <link rel="stylesheet" href="styles.css?v=20261230h" />
 </head>
 <body>
   <!-- Login View -->
@@ -958,6 +958,15 @@
               <span>Municipality</span>
               <select id="att-filter-municipality"><option value="">All Municipalities</option></select>
             </label>
+            <label class="att-field">
+              <span>Survey Type</span>
+              <select id="att-filter-survey-type">
+                <option value="">All Survey Types</option>
+                <option value="RECCE">Recce</option>
+                <option value="BASELINE">Baseline</option>
+                <option value="REHAB">Rehab</option>
+              </select>
+            </label>
           </div>
           <div class="att-toolbar-actions">
             <button type="button" id="att-apply-filters" class="btn btn-primary btn-sm">Apply Filters</button>
@@ -984,17 +993,18 @@
                   <th>Start</th>
                   <th>End</th>
                   <th>Duration</th>
-                  <th>Locations</th>
+                  <th>Total Surveys</th>
                   <th>Recce</th>
                   <th>Baseline</th>
                   <th>Rehab</th>
+                  <th>Locations</th>
                   <th>Distance</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="att-table-body">
-                <tr><td colspan="12" class="muted" style="text-align:center;padding:24px;">Open this tab to load live attendance records.</td></tr>
+                <tr><td colspan="13" class="muted" style="text-align:center;padding:24px;">Open this tab to load live attendance records.</td></tr>
               </tbody>
             </table>
           </div>
@@ -1928,6 +1938,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261230g"></script>
+  <script defer src="app.js?v=20261230h"></script>
 </body>
 </html>

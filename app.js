@@ -6419,8 +6419,14 @@ function attFmtDist(meters) {
 
 function attStatusBadge(status) {
   const s = String(status || 'absent').toLowerCase();
-  const label = s === 'active' ? 'Active' : s === 'completed' ? 'Completed' : s === 'incomplete' ? 'Incomplete' : 'Absent';
-  const cls = ['active', 'completed', 'incomplete', 'absent'].includes(s) ? s : 'neutral';
+  const label = s === 'active'
+    ? 'Active'
+    : s === 'completed'
+      ? 'Completed'
+      : (s === 'auto_closed' || s === 'incomplete')
+        ? 'Auto-Closed'
+        : 'Absent';
+  const cls = ['active', 'completed', 'auto_closed', 'incomplete', 'absent'].includes(s) ? s : 'neutral';
   return `<span class="att-badge ${cls}">${esc(label)}</span>`;
 }
 
@@ -6429,8 +6435,14 @@ function initAttendanceControls() {
   _attState.bound = true;
 
   document.getElementById('att-apply-filters')?.addEventListener('click', () => loadAttendance());
-  ['att-filter-date', 'att-filter-member', 'att-filter-municipality'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('change', () => loadAttendance());
+  ['att-filter-date', 'att-filter-member', 'att-filter-municipality', 'att-filter-survey-type'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', () => {
+      if (id === 'att-filter-survey-type' && _attState.data) {
+        renderAttendanceOverview(_attState.data);
+      } else {
+        loadAttendance();
+      }
+    });
   });
   document.getElementById('att-filter-district')?.addEventListener('change', () => {
     populateAttendanceFilterOptions(_attState.data);
@@ -6441,10 +6453,12 @@ function initAttendanceControls() {
     const m = document.getElementById('att-filter-member');
     const dist = document.getElementById('att-filter-district');
     const muni = document.getElementById('att-filter-municipality');
+    const st = document.getElementById('att-filter-survey-type');
     if (d) d.value = '';
     if (m) m.value = '';
     if (dist) dist.value = '';
     if (muni) muni.value = '';
+    if (st) st.value = '';
     populateAttendanceFilterOptions(_attState.data);
     loadAttendance();
   });
@@ -6654,15 +6668,23 @@ async function renderAttendanceMapAndTimeline(detail) {
     } else {
       tlHost.innerHTML = timeline.map((ev, idx) => {
         const et = String(ev.eventType || '').toUpperCase();
-        const dotCls = et === 'ATTENDANCE_STARTED' ? 'green' : et === 'SURVEY_SUBMITTED' ? 'yellow' : et === 'ATTENDANCE_ENDED' ? 'red' : 'blue';
+        const dotCls = et === 'ATTENDANCE_STARTED'
+          ? 'green'
+          : et === 'SURVEY_SUBMITTED'
+            ? 'yellow'
+            : (et === 'ATTENDANCE_ENDED' || et === 'AUTO_TIMEOUT')
+              ? 'red'
+              : 'blue';
         const label = et === 'ATTENDANCE_STARTED'
           ? 'Day Started'
           : et === 'ATTENDANCE_ENDED'
             ? 'Work Ended'
-            : et === 'SURVEY_SUBMITTED'
-              ? `${ev.surveyType ? ev.surveyType.charAt(0) + ev.surveyType.slice(1).toLowerCase() : 'Survey'} Submitted`
-              : 'Location Visited';
-        const loc = ev.boreholeId || (et === 'ATTENDANCE_STARTED' ? 'Starting Location' : et === 'ATTENDANCE_ENDED' ? 'Final Location' : 'Field Location');
+            : et === 'AUTO_TIMEOUT'
+              ? 'Automatic Timeout'
+              : et === 'SURVEY_SUBMITTED'
+                ? `${ev.surveyType ? ev.surveyType.charAt(0) + ev.surveyType.slice(1).toLowerCase() : 'Survey'} Submitted`
+                : 'Location Visited';
+        const loc = ev.boreholeId || (et === 'ATTENDANCE_STARTED' ? 'Starting Location' : (et === 'ATTENDANCE_ENDED' || et === 'AUTO_TIMEOUT') ? 'Last Survey Location' : 'Field Location');
         const isLast = idx === timeline.length - 1;
         return `
           <div class="att-tl-item">
@@ -6734,14 +6756,15 @@ async function renderAttendanceMapAndTimeline(detail) {
             : 'Visited Borehole / Location';
 
     const popupHtml = `
-      <div style="min-width:210px;font-family:Inter,sans-serif;font-size:12px;line-height:1.45;">
+      <div style="min-width:220px;font-family:Inter,sans-serif;font-size:12px;line-height:1.45;">
         <div style="font-weight:800;color:${isEnd ? '#b91c1c' : '#0f172a'};margin-bottom:4px;">[${esc(badge)}] ${esc(title)}</div>
-        <div><strong>Member:</strong> ${esc(att.memberName)}</div>
+        <div><strong>Field Member:</strong> ${esc(att.memberName)}</div>
+        ${s.ev.surveyType ? `<div><strong>Survey Type:</strong> ${esc(s.ev.surveyType)}</div>` : ''}
+        ${s.ev.surveyId ? `<div><strong>Survey ID:</strong> <code>${esc(s.ev.surveyId)}</code></div>` : ''}
         <div><strong>Borehole ID:</strong> ${esc(s.ev.boreholeId || '—')}</div>
         <div><strong>Date &amp; Time:</strong> ${esc(s.ev.attendanceDate || att.attendanceDate)} · ${esc(attFmtTime(s.ev.eventTime))}</div>
-        <div><strong>GPS:</strong> <code>${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}</code></div>
-        ${s.ev.surveyType ? `<div><strong>Survey Type:</strong> ${esc(s.ev.surveyType)}</div>` : ''}
-        ${s.autoEnded ? '<div style="margin-top:4px;color:#b45309;">Member forgot to press End Work — last visited borehole used.</div>' : ''}
+        <div><strong>GPS:</strong> <code>${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}</code>${Number(s.ev.accuracy || 0) > 0 ? ` (±${Math.round(Number(s.ev.accuracy))}m)` : ''}</div>
+        ${s.autoEnded ? '<div style="margin-top:4px;color:#b45309;">Automatic timeout using last successfully submitted survey.</div>' : ''}
       </div>`;
 
     window.L.marker([s.lat, s.lon], { icon: makeAttPinIcon(color, badge), zIndexOffset: isStart || isEnd ? 500 : 200 })
@@ -7001,7 +7024,7 @@ function dedupeAttendanceRecords(records) {
     const s = String(status || '').toLowerCase();
     if (s === 'completed') return 4;
     if (s === 'active') return 3;
-    if (s === 'incomplete') return 2;
+    if (s === 'auto_closed' || s === 'incomplete') return 2;
     return 1;
   };
   const ts = (iso) => {
@@ -7035,8 +7058,18 @@ function dedupeAttendanceRecords(records) {
 
 function renderAttendanceOverview(data) {
   const rawRecords = data?.records || [];
-  const records = dedupeAttendanceRecords(rawRecords);
-  if (data) data.records = records;
+  const dedupedRecords = dedupeAttendanceRecords(rawRecords);
+  if (data) data.records = dedupedRecords;
+  const surveyTypeFilter = String(document.getElementById('att-filter-survey-type')?.value || '').trim().toUpperCase();
+  const records = surveyTypeFilter
+    ? dedupedRecords.filter((r) => {
+        const s = r.summary || {};
+        if (surveyTypeFilter === 'RECCE') return (s.recceCount || 0) > 0;
+        if (surveyTypeFilter === 'BASELINE') return (s.baselineCount || 0) > 0;
+        if (surveyTypeFilter === 'REHAB') return (s.rehabCount || 0) > 0;
+        return true;
+      })
+    : dedupedRecords;
   const k = data?.kpis || {};
   const activeCount = records.filter((r) => String(r.status || '').toLowerCase() === 'active').length;
   const completedCount = records.filter((r) => String(r.status || '').toLowerCase() === 'completed').length;
@@ -7054,15 +7087,15 @@ function renderAttendanceOverview(data) {
 
   populateAttendanceFilterOptions(data);
 
-  const absent = data?.absentMembers || [];
+  const absent = surveyTypeFilter ? [] : (data?.absentMembers || []);
   const rows = records.concat(absent);
   const countEl = document.getElementById('att-table-count');
-  if (countEl) countEl.textContent = `${records.length} present · ${absent.length} absent`;
+  if (countEl) countEl.textContent = surveyTypeFilter ? `${records.length} with ${surveyTypeFilter}` : `${records.length} present · ${absent.length} absent`;
 
   const tbody = document.getElementById('att-table-body');
   if (!tbody) return;
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="12" class="muted" style="text-align:center;padding:24px;">No attendance records found for the selected filters.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="13" class="muted" style="text-align:center;padding:24px;">No attendance records found for the selected filters.</td></tr>';
     return;
   }
 
@@ -7070,6 +7103,7 @@ function renderAttendanceOverview(data) {
     const s = r.summary || {};
     const clickable = Boolean(r.id);
     const activeCls = r.id && r.id === _attState.selectedAttId ? ' att-row-active' : '';
+    const totalSrv = s.totalSurveys ?? ((s.recceCount || 0) + (s.baselineCount || 0) + (s.rehabCount || 0));
     return `
       <tr class="${clickable ? 'att-clickable-row' : ''}${activeCls}" ${clickable ? `data-att-id="${esc(r.id)}"` : ''}>
         <td><strong>${esc(r.memberName)}</strong></td>
@@ -7077,10 +7111,11 @@ function renderAttendanceOverview(data) {
         <td>${esc(attFmtTime(r.startTime))}</td>
         <td>${r.endTime ? esc(attFmtTime(r.endTime)) : (r.status === 'active' ? 'Active' : '—')}</td>
         <td>${r.status === 'active' ? esc(attFmtDuration(s.totalDurationMinutes)) + ' *' : esc(attFmtDuration(s.totalDurationMinutes))}</td>
-        <td><strong>${s.locationsVisited || 0}</strong></td>
+        <td><strong>${totalSrv}</strong></td>
         <td>${s.recceCount || 0}</td>
         <td>${s.baselineCount || 0}</td>
         <td>${s.rehabCount || 0}</td>
+        <td>${s.locationsVisited || 0}</td>
         <td>${esc(attFmtDist(s.totalDistanceMeters || 0))}</td>
         <td>${attStatusBadge(r.status)}</td>
         <td>

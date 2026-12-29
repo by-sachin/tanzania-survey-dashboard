@@ -5752,7 +5752,7 @@ textarea:focus {
 }
 .att-filters-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
 .att-field {
@@ -5792,7 +5792,8 @@ textarea:focus {
 }
 .att-badge.active { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
 .att-badge.completed { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
-.att-badge.incomplete { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.att-badge.incomplete,
+.att-badge.auto_closed { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
 .att-badge.absent { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
 .att-badge.neutral { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
 
