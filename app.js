@@ -3,7 +3,7 @@
 const state = {
   token: localStorage.getItem('tz_survey_token') || '',
   user: JSON.parse(localStorage.getItem('tz_survey_user') || 'null'),
-  section: 'overview',
+  section: 'home',
   surveyTab: 'RECCE',
   builderType: 'RECCE',
   builderFields: [],
@@ -718,6 +718,7 @@ function syncSurveyCouncilDropdown() {
 
 // ----- Navigation -----
 const SECTION_META = {
+  home: ['Home', 'Oyu Green — Tanzania Borehole Project command center & impact overview.', 'Home'],
   overview: ['Overview', 'Real-time summary of Recce, Baseline & Rehab field surveys across Tanzania.', 'Overview'],
   surveys: ['Survey Management', '', 'Surveys'],
   boreholes: ['Boreholes & GIS Map', 'Interactive spatial map and master dataset used for 500m GPS validation.', 'Boreholes & Map'],
@@ -772,6 +773,7 @@ async function switchSection(section) {
   document.getElementById('topbar-actions-surveys')?.classList.toggle('hidden', !isSurveys);
   document.getElementById('topbar-actions-team')?.classList.toggle('hidden', !isTeam);
 
+  if (section === 'home') await loadHome();
   if (section === 'overview') await loadOverview();
   if (section === 'surveys') await loadSurveys();
   if (section === 'team') await loadTeamMembers();
@@ -782,6 +784,193 @@ async function switchSection(section) {
   if (section === 'notifications') await loadBroadcastStudio();
   if (section === 'audit-logs') await loadAuditLogs();
   if (section === 'updates') await loadAppUpdates();
+}
+
+// ----- Home (Oyu Green Animated Showcase) -----
+const HOME_STAGE_META = {
+  RECCE: {
+    kicker: 'Stage 01 · Identification & Assessment',
+    title: 'Borehole Recce Assessment',
+    desc: 'First-visit technical inspection documenting borehole condition, pump type, water reliance, coordinates within a verified 500m geofence, and GPS-watermarked site photographs.',
+    highlights: ['31 Tanzania Regions', '189 Local Councils', 'Unique Serial Borehole IDs', 'Front & Additional Photos'],
+    cta: 'View Recce Surveys',
+    color: '#0f766e',
+  },
+  BASELINE: {
+    kicker: 'Stage 02 · Community & Household Data',
+    title: 'Household & Community Baseline',
+    desc: 'Comprehensive household (Q32–Q60) and community representative (Q59–Q75) surveys capturing water fetching burden, fuel usage, health impacts, and consent before rehabilitation.',
+    highlights: ['Multiple per Borehole', 'Household + Community', 'Stove & Beneficiary Photos', 'Offline Auto-Save Drafts'],
+    cta: 'View Baseline Surveys',
+    color: '#2563eb',
+  },
+  REHAB: {
+    kicker: 'Stage 03 · 6-Stage Rehabilitation Lifecycle',
+    title: 'Borehole Rehabilitation & Handover',
+    desc: 'Full lifecycle tracking from pre-rehab assessment, mechanical repairs, post-rehab testing, and community handover to OYU plate documentation and verified signatures.',
+    highlights: ['Pre / During / Post Photos', 'Separate Sheet Columns', '3 Verified Signatures', 'Carbon Compliance Ready'],
+    cta: 'View Rehab Surveys',
+    color: '#7c3aed',
+  },
+};
+
+let _hmActiveStage = 'RECCE';
+let _hmLastStats = { total: 0, recce: 0, baseline: 0, rehab: 0, boreholes: 0, households: 0 };
+
+function hmAnimateNumber(el, target, duration = 700) {
+  if (!el) return;
+  const end = Math.max(0, Math.round(Number(target) || 0));
+  const start = Math.max(0, Number(String(el.textContent || '0').replace(/,/g, '')) || 0);
+  if (start === end || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.textContent = end.toLocaleString();
+    return;
+  }
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(start + (end - start) * eased).toLocaleString();
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function renderHomeStageDetail(stageKey) {
+  const key = HOME_STAGE_META[stageKey] ? stageKey : 'RECCE';
+  _hmActiveStage = key;
+  const meta = HOME_STAGE_META[key];
+  document.querySelectorAll('.hm-stage-card').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.hmStage === key);
+  });
+  const box = document.getElementById('hm-stage-detail');
+  if (box) {
+    box.classList.add('is-switching');
+    setTimeout(() => {
+      const kEl = document.getElementById('hm-sd-kicker');
+      const tEl = document.getElementById('hm-sd-title');
+      const dEl = document.getElementById('hm-sd-desc');
+      const hEl = document.getElementById('hm-sd-highlights');
+      const sEl = document.getElementById('hm-sd-share');
+      const cta = document.getElementById('hm-sd-cta');
+      if (kEl) { kEl.textContent = meta.kicker; kEl.style.color = meta.color; }
+      if (tEl) tEl.textContent = meta.title;
+      if (dEl) dEl.textContent = meta.desc;
+      if (hEl) hEl.innerHTML = meta.highlights.map((h) => `<span>${esc(h)}</span>`).join('');
+      const stageCount = key === 'RECCE' ? _hmLastStats.recce : key === 'BASELINE' ? _hmLastStats.baseline : _hmLastStats.rehab;
+      const pct = _hmLastStats.total > 0 ? Math.round((stageCount / _hmLastStats.total) * 100) : 0;
+      if (sEl) { sEl.textContent = `${pct}%`; sEl.style.color = meta.color; }
+      if (cta) {
+        cta.style.background = meta.color;
+        cta.innerHTML = `${esc(meta.cta)} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
+        cta.onclick = async () => {
+          const typeSel = document.getElementById('srv-type');
+          if (typeSel) typeSel.value = key;
+          await switchSection('surveys');
+        };
+      }
+      box.classList.remove('is-switching');
+    }, 120);
+  }
+}
+
+function renderHomeData(data, publicStats) {
+  const s = data?.summary || {};
+  const bh = data?.boreholes || {};
+  const recce = Number(s.totalRecce || 0);
+  const baseline = Number(s.totalBaseline || 0);
+  const rehab = Number(s.totalRehab || 0);
+  const total = Number(s.totalSurveys || (recce + baseline + rehab));
+  const boreholes = Number(bh.total || state.boreholes?.length || publicStats?.boreholesTracked || 0);
+  const households = Number(publicStats?.householdsServed || 0);
+
+  _hmLastStats = { total, recce, baseline, rehab, boreholes, households };
+
+  hmAnimateNumber(document.getElementById('hm-hero-surveys'), total);
+  hmAnimateNumber(document.getElementById('hm-hero-boreholes'), boreholes);
+  hmAnimateNumber(document.getElementById('hm-hero-rehab'), rehab);
+
+  hmAnimateNumber(document.getElementById('hm-stat-surveys'), total);
+  hmAnimateNumber(document.getElementById('hm-stat-boreholes'), boreholes);
+  hmAnimateNumber(document.getElementById('hm-stat-rehab'), rehab);
+  hmAnimateNumber(document.getElementById('hm-stat-households'), households);
+
+  const subS = document.getElementById('hm-stat-surveys-sub');
+  if (subS) subS.textContent = `${recce} Recce · ${baseline} Baseline · ${rehab} Rehab`;
+  const subB = document.getElementById('hm-stat-boreholes-sub');
+  if (subB) subB.textContent = boreholes ? `${bh.active || 0} active · ${bh.needsRepair || 0} need repair` : 'Ready for registration';
+  const subR = document.getElementById('hm-stat-rehab-sub');
+  if (subR) subR.textContent = rehab ? `${rehab} rehab record${rehab === 1 ? '' : 's'} submitted` : '6-stage lifecycle ready';
+  const subH = document.getElementById('hm-stat-households-sub');
+  if (subH) subH.textContent = households ? 'Verified community reach' : 'Updated from Recce & Baseline';
+
+  const setBar = (countId, barId, val) => {
+    const cEl = document.getElementById(countId);
+    if (cEl) cEl.textContent = val.toLocaleString();
+    const bEl = document.getElementById(barId);
+    if (bEl) {
+      const pct = total > 0 ? Math.max(val > 0 ? 6 : 0, Math.round((val / total) * 100)) : 0;
+      requestAnimationFrame(() => { bEl.style.width = `${pct}%`; });
+    }
+  };
+  setBar('hm-stage-recce-count', 'hm-stage-recce-bar', recce);
+  setBar('hm-stage-base-count', 'hm-stage-base-bar', baseline);
+  setBar('hm-stage-rehab-count', 'hm-stage-rehab-bar', rehab);
+
+  const regions = (data?.distribution?.byProvince || data?.byProvince || []).slice(0, 5);
+  const regList = document.getElementById('hm-regions-list');
+  const regBadge = document.getElementById('hm-regions-badge');
+  if (regBadge) {
+    regBadge.textContent = regions.length
+      ? `${regions.length} active region${regions.length === 1 ? '' : 's'} · 189 councils`
+      : '31 Regions · 189 Councils';
+  }
+  if (regList) {
+    if (!regions.length) {
+      regList.innerHTML = '<div class="muted small">Regional coverage updates automatically as field surveys sync.</div>';
+    } else {
+      const maxCnt = Math.max(1, ...regions.map((r) => Number(r.count || 0)));
+      regList.innerHTML = regions.map((r) => {
+        const cnt = Number(r.count || 0);
+        const w = Math.max(8, Math.round((cnt / maxCnt) * 100));
+        return `
+          <div class="hm-reg-row">
+            <div class="hm-reg-meta"><span>${esc(r.label || r.name || 'Unknown')}</span><strong>${cnt}</strong></div>
+            <div class="hm-reg-track"><div class="hm-reg-fill" style="width:${w}%;"></div></div>
+          </div>`;
+      }).join('');
+    }
+  }
+
+  renderHomeStageDetail(_hmActiveStage);
+}
+
+async function loadHome() {
+  if (state.lastOverviewData) {
+    renderHomeData(state.lastOverviewData, window._lastPublicStats || null);
+  }
+  try {
+    const ov = await api('/api/dashboard/overview').catch(() => state.lastOverviewData);
+    if (ov) {
+      state.lastOverviewData = ov;
+      writeCache('overview_default', ov);
+    }
+    let stats = window._lastPublicStats || null;
+    if (!stats && typeof API_BASE === 'string' && API_BASE) {
+      try {
+        const r = await fetch(
+          isAppsScriptMode() ? API_BASE : `${API_BASE}/api/public/stats`,
+          isAppsScriptMode()
+            ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'publicStats' }) }
+            : { cache: 'no-store' }
+        );
+        if (r.ok) {
+          stats = await r.json();
+          window._lastPublicStats = stats;
+        }
+      } catch {}
+    }
+    renderHomeData(ov || state.lastOverviewData || {}, stats);
+  } catch {}
 }
 
 // ----- Overview -----
@@ -3860,7 +4049,13 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-document.getElementById('breadcrumb-home')?.addEventListener('click', () => switchSection('overview'));
+document.getElementById('breadcrumb-home')?.addEventListener('click', () => switchSection('home'));
+document.querySelectorAll('[data-hm-nav]').forEach((btn) => {
+  btn.addEventListener('click', () => switchSection(btn.dataset.hmNav));
+});
+document.querySelectorAll('[data-hm-stage]').forEach((btn) => {
+  btn.addEventListener('click', () => renderHomeStageDetail(btn.dataset.hmStage));
+});
 document.getElementById('ov-view-all-surveys')?.addEventListener('click', () => switchSection('surveys'));
 document.querySelectorAll('#activity-mode-toggle .chip').forEach((btn) => {
   btn.addEventListener('click', () => {
