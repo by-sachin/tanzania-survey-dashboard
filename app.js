@@ -960,6 +960,33 @@ function renderHomeStageDetail(stageKey) {
   }
 }
 
+function buildDistributionFromSurveys(surveys) {
+  const provMap = new Map();
+  const distMap = new Map();
+  const survMap = new Map();
+  const list = Array.isArray(surveys) ? surveys : [];
+  for (const s of list) {
+    const prov = String(s?.province || s?.answers?.province || '').trim();
+    if (prov) provMap.set(prov, (provMap.get(prov) || 0) + 1);
+    const dist = String(s?.district || s?.answers?.district || '').trim();
+    if (dist) distMap.set(dist, (distMap.get(dist) || 0) + 1);
+    const name = String(s?.surveyorName || 'Unknown').trim() || 'Unknown';
+    const cur = survMap.get(name) || { name, total: 0, recce: 0, baseline: 0, rehab: 0 };
+    cur.total++;
+    const st = String(s?.surveyType || 'RECCE').toUpperCase();
+    if (st === 'BASELINE') cur.baseline++;
+    else if (st === 'REHAB') cur.rehab++;
+    else cur.recce++;
+    survMap.set(name, cur);
+  }
+  const toRanked = (m) => Array.from(m.entries()).map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+  return {
+    byProvince: toRanked(provMap),
+    byDistrict: toRanked(distMap),
+    bySurveyor: Array.from(survMap.values()).sort((a, b) => b.total - a.total),
+  };
+}
+
 function renderHomeData(data, publicStats) {
   const s = data?.summary || {};
   const bh = data?.boreholes || {};
@@ -1016,7 +1043,8 @@ function renderHomeData(data, publicStats) {
   setBar('hm-stage-base-count', 'hm-stage-base-bar', baseline, activeTargets.baseline);
   setBar('hm-stage-rehab-count', 'hm-stage-rehab-bar', rehab, activeTargets.rehab);
 
-  const regions = (data?.distribution?.byProvince || data?.byProvince || []).slice(0, 5);
+  const rawRegions = data?.distribution?.byProvince || data?.byProvince || [];
+  const regions = (rawRegions.length ? rawRegions : buildDistributionFromSurveys(state.overviewSurveys || state.surveys || []).byProvince).slice(0, 5);
   const regList = document.getElementById('hm-regions-list');
   const regBadge = document.getElementById('hm-regions-badge');
   if (regBadge) {
@@ -1701,10 +1729,13 @@ function renderOverviewData(data) {
     )
     .join('');
 
-  const dist = data.distribution || {
-    byProvince: data.byProvince || [],
-    byDistrict: data.byDistrict || [],
-    bySurveyor: data.bySurveyor || [],
+  const computedDist = buildDistributionFromSurveys(state.overviewSurveys || state.surveys || []);
+  const apiDist = data.distribution || {};
+  const pickList = (a, b, fallback) => (Array.isArray(a) && a.length ? a : (Array.isArray(b) && b.length ? b : fallback));
+  const dist = {
+    byProvince: pickList(apiDist.byProvince, data.byProvince, computedDist.byProvince),
+    byDistrict: pickList(apiDist.byDistrict, data.byDistrict, computedDist.byDistrict),
+    bySurveyor: pickList(apiDist.bySurveyor, data.bySurveyor, computedDist.bySurveyor),
   };
   const recentList = Array.isArray(data.recentSurveys)
     ? data.recentSurveys
