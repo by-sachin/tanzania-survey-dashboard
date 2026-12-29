@@ -759,6 +759,7 @@ const SECTION_META = {
   surveys: ['Survey Management', '', 'Surveys'],
   boreholes: ['Boreholes & GIS Map', 'Interactive spatial map and master dataset used for 500m GPS validation.', 'Boreholes & Map'],
   team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
+  attendance: ['Field Attendance & Activity Tracking', 'Daily check-in/out oversight, GPS movement routes, chronological timelines, and Excel reporting.', 'Field Attendance'],
   'form-builder': ['Form Builder', 'Manage versioned Recce, Baseline, and Rehab schemas with conditional logic.', 'Form Builder'],
   admin: ['Sync & OneDrive', 'Configure Survey ID rules, resolve conflicts, and monitor sync activity.', 'Sync & OneDrive'],
   admins: ['Admin Control', 'Create and manage dashboard administrator accounts and access status.', 'Admin Control'],
@@ -814,6 +815,7 @@ async function switchSection(section) {
   if (section === 'analytics') await loadAnalytics();
   if (section === 'surveys') await loadSurveys();
   if (section === 'team') await loadTeamMembers();
+  if (section === 'attendance') await loadAttendance();
   if (section === 'form-builder') await loadFormBuilder();
   if (section === 'boreholes') await loadBoreholes();
   if (section === 'admin') await loadAdmin();
@@ -5995,3 +5997,465 @@ setInterval(() => {
   if (!document.hidden && loginView && !loginView.classList.contains('hidden')) loadLoginStats();
 }, 30000);
 initApp();
+
+// =====================================================================
+// Field Attendance & GPS Activity Tracking Module
+// =====================================================================
+const _attState = {
+  bound: false,
+  data: null,
+  selectedAttId: null,
+  selectedDetail: null,
+  historyUserId: null,
+  map: null,
+  tileLayer: null,
+  labelLayer: null,
+  routeLayer: null,
+  basemap: 'street',
+};
+
+function attFmtTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function attFmtDuration(mins) {
+  const m = Math.max(0, Math.round(Number(mins || 0)));
+  if (!m) return '0m';
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return h > 0 ? `${h}h ${rem}m` : `${rem}m`;
+}
+
+function attFmtDist(meters) {
+  const m = Number(meters || 0);
+  if (m >= 1000) return `${(m / 1000).toFixed(2)} km`;
+  return `${Math.round(m)} m`;
+}
+
+function attStatusBadge(status) {
+  const s = String(status || 'absent').toLowerCase();
+  const label = s === 'active' ? 'Active' : s === 'completed' ? 'Completed' : s === 'incomplete' ? 'Incomplete' : 'Absent';
+  const cls = ['active', 'completed', 'incomplete', 'absent'].includes(s) ? s : 'neutral';
+  return `<span class="att-badge ${cls}">${esc(label)}</span>`;
+}
+
+function initAttendanceControls() {
+  if (_attState.bound) return;
+  _attState.bound = true;
+
+  document.getElementById('att-apply-filters')?.addEventListener('click', () => loadAttendance());
+  document.getElementById('att-reset-filters')?.addEventListener('click', () => {
+    const d = document.getElementById('att-filter-date');
+    const m = document.getElementById('att-filter-member');
+    const dist = document.getElementById('att-filter-district');
+    const muni = document.getElementById('att-filter-municipality');
+    const prj = document.getElementById('att-filter-project');
+    if (d) d.value = '';
+    if (m) m.value = '';
+    if (dist) dist.value = '';
+    if (muni) muni.value = '';
+    if (prj) prj.value = '';
+    loadAttendance();
+  });
+  document.getElementById('att-export-xlsx')?.addEventListener('click', exportAttendanceExcel);
+  document.getElementById('att-history-close')?.addEventListener('click', () => {
+    document.getElementById('att-history-card')?.classList.add('hidden');
+  });
+
+  document.querySelectorAll('#att-basemap-toggle .chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      _attState.basemap = btn.dataset.attBm === 'satellite' ? 'satellite' : 'street';
+      document.querySelectorAll('#att-basemap-toggle .chip').forEach((b) => b.classList.toggle('active', b === btn));
+      applyAttendanceBasemap();
+    });
+  });
+
+  document.getElementById('att-table-body')?.addEventListener('click', (ev) => {
+    const histBtn = ev.target.closest('[data-att-history]');
+    if (histBtn) {
+      ev.stopPropagation();
+      openMemberAttendanceHistory(histBtn.dataset.attHistory, histBtn.dataset.attName || 'Member');
+      return;
+    }
+    const row = ev.target.closest('tr[data-att-id]');
+    if (row && row.dataset.attId) {
+      selectAttendanceDay(row.dataset.attId);
+    }
+  });
+
+  document.getElementById('att-history-body')?.addEventListener('click', (ev) => {
+    const row = ev.target.closest('tr[data-att-id]');
+    if (row && row.dataset.attId) {
+      selectAttendanceDay(row.dataset.attId);
+      document.getElementById('att-detail-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+}
+
+function ensureAttendanceMap() {
+  const el = document.getElementById('att-map');
+  if (!el || typeof window.L === 'undefined') return null;
+  if (!_attState.map) {
+    _attState.map = window.L.map(el, { center: [-6.369, 34.8888], zoom: 6, zoomControl: true });
+    _attState.routeLayer = window.L.layerGroup().addTo(_attState.map);
+    applyAttendanceBasemap();
+  }
+  setTimeout(() => _attState.map?.invalidateSize(), 150);
+  return _attState.map;
+}
+
+function applyAttendanceBasemap() {
+  if (!_attState.map || typeof window.L === 'undefined') return;
+  if (_attState.tileLayer) _attState.map.removeLayer(_attState.tileLayer);
+  if (_attState.labelLayer) {
+    _attState.map.removeLayer(_attState.labelLayer);
+    _attState.labelLayer = null;
+  }
+  if (_attState.basemap === 'satellite') {
+    _attState.tileLayer = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: 'Esri Satellite',
+    }).addTo(_attState.map);
+    _attState.labelLayer = window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+    }).addTo(_attState.map);
+  } else {
+    _attState.tileLayer = window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap',
+    }).addTo(_attState.map);
+  }
+}
+
+function makeAttPinIcon(color) {
+  return window.L.divIcon({
+    className: 'att-marker-pin',
+    html: `<span style="display:block;width:16px;height:16px;border-radius:999px;background:${color};border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></span>`,
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
+    popupAnchor: [0, -10],
+  });
+}
+
+function renderAttendanceMapAndTimeline(detail) {
+  const att = detail?.attendance;
+  const events = Array.isArray(detail?.events) ? detail.events : [];
+  const timeline = Array.isArray(detail?.timeline) ? detail.timeline : events.filter((e) => e.eventType !== 'GPS_POINT');
+
+  const mapTitle = document.getElementById('att-map-title');
+  const mapSub = document.getElementById('att-map-sub');
+  const tlTitle = document.getElementById('att-tl-title');
+  const tlSub = document.getElementById('att-tl-sub');
+  const tlCount = document.getElementById('att-tl-count');
+  const tlHost = document.getElementById('att-timeline');
+
+  if (!att) {
+    if (tlHost) tlHost.innerHTML = '<div class="muted small" style="padding:18px 0;text-align:center;">Select an attendance row to view timeline.</div>';
+    return;
+  }
+
+  if (mapTitle) mapTitle.textContent = `${att.memberName} — GPS Route (${att.attendanceDate})`;
+  if (mapSub) mapSub.textContent = `${attFmtTime(att.startTime)} → ${att.endTime ? attFmtTime(att.endTime) : 'Active'} · ${attFmtDist(att.summary?.totalDistanceMeters || att.totalDistanceMeters)} · ${att.summary?.locationsVisited || 0} unique locations`;
+  if (tlTitle) tlTitle.textContent = `Activity Timeline — ${att.memberName}`;
+  if (tlSub) tlSub.textContent = `${att.attendanceDate} · ${events.length - timeline.length} background GPS trail points`;
+  if (tlCount) tlCount.textContent = `${timeline.length} event${timeline.length === 1 ? '' : 's'}`;
+
+  if (tlHost) {
+    if (!timeline.length) {
+      tlHost.innerHTML = '<div class="muted small" style="padding:18px 0;text-align:center;">No timeline events logged yet.</div>';
+    } else {
+      tlHost.innerHTML = timeline.map((ev, idx) => {
+        const et = String(ev.eventType || '').toUpperCase();
+        const dotCls = et === 'ATTENDANCE_STARTED' ? 'green' : et === 'SURVEY_SUBMITTED' ? 'yellow' : et === 'ATTENDANCE_ENDED' ? 'red' : 'blue';
+        const label = et === 'ATTENDANCE_STARTED'
+          ? 'Attendance Started'
+          : et === 'ATTENDANCE_ENDED'
+            ? 'Attendance Ended'
+            : et === 'SURVEY_SUBMITTED'
+              ? `${ev.surveyType ? ev.surveyType.charAt(0) + ev.surveyType.slice(1).toLowerCase() : 'Survey'} Submitted`
+              : 'Location Visited';
+        const loc = ev.boreholeId || (et === 'ATTENDANCE_STARTED' ? 'Starting Location' : et === 'ATTENDANCE_ENDED' ? 'Final Location' : 'Field Location');
+        const isLast = idx === timeline.length - 1;
+        return `
+          <div class="att-tl-item">
+            <div class="att-tl-time">${esc(attFmtTime(ev.eventTime))}</div>
+            <div class="att-tl-rail">
+              <span class="att-tl-dot ${dotCls}"></span>
+              ${isLast ? '' : '<span class="att-tl-line"></span>'}
+            </div>
+            <div class="att-tl-body">
+              <div class="att-tl-head"><span>${esc(label)}</span>${ev.surveyStatus ? `<span class="att-badge neutral">${esc(ev.surveyStatus)}</span>` : ''}</div>
+              <div class="att-tl-loc">${esc(loc)}</div>
+              <div class="att-tl-meta">${Number(ev.latitude || 0).toFixed(5)}, ${Number(ev.longitude || 0).toFixed(5)}${ev.notes ? ' · ' + esc(ev.notes) : ''}</div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+  }
+
+  const map = ensureAttendanceMap();
+  if (!map || !_attState.routeLayer) return;
+  _attState.routeLayer.clearLayers();
+
+  const pathCoords = [];
+  const validPt = (lat, lon) => Number.isFinite(Number(lat)) && Number.isFinite(Number(lon)) && (Math.abs(Number(lat)) > 0.0001 || Math.abs(Number(lon)) > 0.0001);
+
+  events.forEach((ev) => {
+    const lat = Number(ev.latitude);
+    const lon = Number(ev.longitude);
+    if (!validPt(lat, lon)) return;
+    pathCoords.push([lat, lon]);
+    const et = String(ev.eventType || '').toUpperCase();
+    if (et === 'GPS_POINT') return;
+
+    const color = et === 'ATTENDANCE_STARTED'
+      ? '#16a34a'
+      : et === 'SURVEY_SUBMITTED'
+        ? '#eab308'
+        : et === 'ATTENDANCE_ENDED'
+          ? '#dc2626'
+          : '#2563eb';
+    const title = et === 'ATTENDANCE_STARTED'
+      ? 'Attendance Started (Check-In)'
+      : et === 'ATTENDANCE_ENDED'
+        ? 'Attendance Ended (Check-Out)'
+        : et === 'SURVEY_SUBMITTED'
+          ? `${ev.surveyType || 'Survey'} Submitted`
+          : 'Visited Borehole / Location';
+
+    const popupHtml = `
+      <div style="min-width:210px;font-family:Inter,sans-serif;font-size:12px;line-height:1.45;">
+        <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">${esc(title)}</div>
+        <div><strong>Member:</strong> ${esc(att.memberName)}</div>
+        <div><strong>Borehole ID:</strong> ${esc(ev.boreholeId || '—')}</div>
+        <div><strong>Date &amp; Time:</strong> ${esc(ev.attendanceDate)} · ${esc(attFmtTime(ev.eventTime))}</div>
+        <div><strong>GPS:</strong> <code>${lat.toFixed(5)}, ${lon.toFixed(5)}</code></div>
+        <div><strong>Survey Type:</strong> ${esc(ev.surveyType || '—')}</div>
+        <div><strong>Status:</strong> ${esc(ev.surveyStatus || (et === 'LOCATION_VISITED' ? 'Visited Only' : 'Recorded'))}</div>
+      </div>`;
+
+    window.L.marker([lat, lon], { icon: makeAttPinIcon(color) })
+      .bindPopup(popupHtml)
+      .addTo(_attState.routeLayer);
+  });
+
+  if (pathCoords.length >= 2) {
+    window.L.polyline(pathCoords, { color: '#0f766e', weight: 3.5, opacity: 0.85, dashArray: '6 4' }).addTo(_attState.routeLayer);
+  }
+  if (pathCoords.length) {
+    const bounds = window.L.latLngBounds(pathCoords);
+    map.fitBounds(bounds.pad(0.22), { maxZoom: 15 });
+  }
+}
+
+async function selectAttendanceDay(attId) {
+  _attState.selectedAttId = attId;
+  document.querySelectorAll('#att-table-body tr').forEach((tr) => tr.classList.toggle('att-row-active', tr.dataset.attId === attId));
+  try {
+    const detail = await api(`/api/attendance/${encodeURIComponent(attId)}/detail`);
+    _attState.selectedDetail = detail;
+    renderAttendanceMapAndTimeline(detail);
+  } catch (err) {
+    toast(err.message || 'Could not load attendance route.', true);
+  }
+}
+
+function openMemberAttendanceHistory(userId, name) {
+  _attState.historyUserId = userId;
+  const card = document.getElementById('att-history-card');
+  const title = document.getElementById('att-history-title');
+  const body = document.getElementById('att-history-body');
+  if (!card || !body) return;
+  if (title) title.textContent = `Field Member: ${name} — Attendance History`;
+  const all = (_attState.data?.historyAll || []).filter((r) => r.userId === userId)
+    .sort((a, b) => (b.attendanceDate || '').localeCompare(a.attendanceDate || ''));
+  if (!all.length) {
+    body.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:18px;">No historical attendance records found for this member.</td></tr>';
+  } else {
+    body.innerHTML = all.map((r) => `
+      <tr class="att-clickable-row" data-att-id="${esc(r.id)}">
+        <td><strong>${esc(r.attendanceDate)}</strong></td>
+        <td>${esc(attFmtTime(r.startTime))}</td>
+        <td>${r.endTime ? esc(attFmtTime(r.endTime)) : (r.status === 'active' ? 'Active' : '—')}</td>
+        <td>${r.summary?.locationsVisited || 0}</td>
+        <td>${r.summary?.totalSurveys || 0}</td>
+        <td>${esc(attFmtDist(r.summary?.totalDistanceMeters || 0))}</td>
+        <td>${r.status === 'active' ? 'Active' : esc(attFmtDuration(r.summary?.totalDurationMinutes || 0))}</td>
+        <td>${attStatusBadge(r.status)}</td>
+      </tr>`).join('');
+  }
+  card.classList.remove('hidden');
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function renderAttendanceOverview(data) {
+  const k = data?.kpis || {};
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  set('att-kpi-total', k.totalRegisteredMembers ?? 0);
+  set('att-kpi-active', k.activeInField ?? 0);
+  set('att-kpi-completed', k.completedCount ?? 0);
+  set('att-kpi-absent', k.absentCount ?? 0);
+  set('att-kpi-hours', `${k.totalWorkingHours ?? 0}h`);
+  set('att-kpi-locations', k.totalLocationsVisited ?? 0);
+  set('att-kpi-surveys', k.totalSurveysSubmitted ?? 0);
+
+  // Populate filter dropdowns while preserving current selection
+  const fillSel = (id, items, placeholder, getVal, getLbl) => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = `<option value="">${placeholder}</option>` + items.map((x) => `<option value="${esc(getVal(x))}">${esc(getLbl(x))}</option>`).join('');
+    sel.value = prev;
+  };
+  fillSel('att-filter-member', data?.members || [], 'All Members', (m) => m.id, (m) => m.fullName);
+  fillSel('att-filter-district', data?.filters?.districts || [], 'All Districts', (x) => x, (x) => x);
+  fillSel('att-filter-municipality', data?.filters?.municipalities || [], 'All Municipalities', (x) => x, (x) => x);
+
+  const records = data?.records || [];
+  const absent = data?.absentMembers || [];
+  const rows = records.concat(absent);
+  const countEl = document.getElementById('att-table-count');
+  if (countEl) countEl.textContent = `${records.length} present · ${absent.length} absent`;
+
+  const tbody = document.getElementById('att-table-body');
+  if (!tbody) return;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="12" class="muted" style="text-align:center;padding:24px;">No attendance records found for the selected filters.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map((r) => {
+    const s = r.summary || {};
+    const clickable = Boolean(r.id);
+    const activeCls = r.id && r.id === _attState.selectedAttId ? ' att-row-active' : '';
+    return `
+      <tr class="${clickable ? 'att-clickable-row' : ''}${activeCls}" ${clickable ? `data-att-id="${esc(r.id)}"` : ''}>
+        <td><strong>${esc(r.memberName)}</strong></td>
+        <td>${esc(r.attendanceDate)}</td>
+        <td>${esc(attFmtTime(r.startTime))}</td>
+        <td>${r.endTime ? esc(attFmtTime(r.endTime)) : (r.status === 'active' ? 'Active' : '—')}</td>
+        <td>${r.status === 'active' ? esc(attFmtDuration(s.totalDurationMinutes)) + ' *' : esc(attFmtDuration(s.totalDurationMinutes))}</td>
+        <td><strong>${s.locationsVisited || 0}</strong></td>
+        <td>${s.recceCount || 0}</td>
+        <td>${s.baselineCount || 0}</td>
+        <td>${s.rehabCount || 0}</td>
+        <td>${esc(attFmtDist(s.totalDistanceMeters || 0))}</td>
+        <td>${attStatusBadge(r.status)}</td>
+        <td>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-ghost btn-sm" data-att-history="${esc(r.userId)}" data-att-name="${esc(r.memberName)}">History</button>
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+
+  if (records.length && (!_attState.selectedAttId || !records.some((r) => r.id === _attState.selectedAttId))) {
+    selectAttendanceDay(records[0].id);
+  }
+}
+
+async function loadAttendance() {
+  initAttendanceControls();
+  const params = new URLSearchParams();
+  const d = document.getElementById('att-filter-date')?.value;
+  const m = document.getElementById('att-filter-member')?.value;
+  const dist = document.getElementById('att-filter-district')?.value;
+  const muni = document.getElementById('att-filter-municipality')?.value;
+  const prj = document.getElementById('att-filter-project')?.value;
+  if (d) params.set('date', d);
+  if (m) params.set('userId', m);
+  if (dist) params.set('district', dist);
+  if (muni) params.set('municipality', muni);
+  if (prj) params.set('projectId', prj);
+  const qs = params.toString();
+
+  try {
+    const data = await api(`/api/attendance${qs ? '?' + qs : ''}`);
+    _attState.data = data;
+    renderAttendanceOverview(data);
+    ensureAttendanceMap();
+  } catch (err) {
+    const tbody = document.getElementById('att-table-body');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:24px;color:#b91c1c;">${esc(err.message || 'Attendance endpoint unavailable. Redeploy Code.gs to enable.')}</td></tr>`;
+    toast(err.message || 'Could not load attendance data.', true);
+  }
+}
+
+function exportAttendanceExcel() {
+  const data = _attState.data;
+  if (!data) { toast('Load attendance data first.', true); return; }
+  const rows = (data.records || []).concat(data.absentMembers || []);
+  const summaryRows = [
+    ['Metric', 'Value'],
+    ['Registered Field Members', data.kpis?.totalRegisteredMembers ?? 0],
+    ['Active in Field', data.kpis?.activeInField ?? 0],
+    ['Completed', data.kpis?.completedCount ?? 0],
+    ['Not Marked / Absent', data.kpis?.absentCount ?? 0],
+    ['Total Working Hours', data.kpis?.totalWorkingHours ?? 0],
+    ['Total Unique Locations Visited', data.kpis?.totalLocationsVisited ?? 0],
+    ['Total Surveys Submitted', data.kpis?.totalSurveysSubmitted ?? 0],
+    ['Total Distance (km)', data.kpis?.totalDistanceKm ?? 0],
+  ];
+  const memberRows = rows.map((r) => ({
+    'Member Name': r.memberName,
+    'Date': r.attendanceDate,
+    'Start Time': attFmtTime(r.startTime),
+    'End Time': r.endTime ? attFmtTime(r.endTime) : (r.status === 'active' ? 'Active' : ''),
+    'Duration (mins)': r.summary?.totalDurationMinutes || 0,
+    'Duration': attFmtDuration(r.summary?.totalDurationMinutes || 0),
+    'Unique Locations Visited': r.summary?.locationsVisited || 0,
+    'Recce Surveys': r.summary?.recceCount || 0,
+    'Baseline Surveys': r.summary?.baselineCount || 0,
+    'Rehab Surveys': r.summary?.rehabCount || 0,
+    'Total Surveys': r.summary?.totalSurveys || 0,
+    'Distance (m)': Math.round(r.summary?.totalDistanceMeters || 0),
+    'Status': r.status,
+    'District': r.district || '',
+    'Municipality': r.municipality || '',
+    'Start GPS': r.startLat ? `${r.startLat}, ${r.startLon}` : '',
+    'End GPS': r.endLat != null ? `${r.endLat}, ${r.endLon}` : '',
+  }));
+  const timelineRows = (_attState.selectedDetail?.timeline || []).map((e) => ({
+    'Date': e.attendanceDate,
+    'Time': attFmtTime(e.eventTime),
+    'Member': _attState.selectedDetail?.attendance?.memberName || '',
+    'Activity': e.eventType,
+    'Borehole ID': e.boreholeId || '',
+    'Survey ID': e.surveyId || '',
+    'Survey Type': e.surveyType || '',
+    'Survey Status': e.surveyStatus || '',
+    'Latitude': e.latitude,
+    'Longitude': e.longitude,
+    'Notes': e.notes || '',
+  }));
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  if (typeof window.XLSX !== 'undefined') {
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(summaryRows), 'Summary');
+    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(memberRows), 'Member Attendance');
+    if (timelineRows.length) {
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(timelineRows), 'Activity Timeline');
+    }
+    window.XLSX.writeFile(wb, `OyuGreen_Field_Attendance_${stamp}.xlsx`);
+    toast('Excel attendance report exported!');
+  } else {
+    // Graceful CSV fallback if SheetJS CDN is blocked/offline
+    const headers = Object.keys(memberRows[0] || { 'Member Name': '' });
+    const csv = [headers.join(',')]
+      .concat(memberRows.map((r) => headers.map((h) => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(',')))
+      .join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `OyuGreen_Field_Attendance_${stamp}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Exported CSV fallback (Excel library unavailable).');
+  }
+}
+

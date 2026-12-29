@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=20261229j" />
+  <link rel="stylesheet" href="styles.css?v=20261229k" />
 </head>
 <body>
   <!-- Login View -->
@@ -203,6 +203,12 @@
             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
           <span class="nav-label">Team Members</span>
+        </button>
+        <button class="nav-item" data-section="attendance" title="Field Attendance &amp; Activity">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15 14" /><path d="M16 3l2 2" /><path d="M8 3L6 5" />
+          </svg>
+          <span class="nav-label">Field Attendance</span>
         </button>
 
         <div class="nav-divider">Administration</div>
@@ -816,6 +822,153 @@
             </div>
           </div>
           <div id="an-regions-list" class="an-regions-list"></div>
+        </div>
+      </section>
+
+      <!-- SECTION 1C: FIELD ATTENDANCE & GPS ACTIVITY TRACKING -->
+      <section id="section-attendance" class="section-panel hidden">
+        <!-- 7-Card Attendance Overview Strip -->
+        <div class="att-kpi-grid" id="att-kpi-grid">
+          <div class="att-kpi-card tone-teal"><div class="att-kpi-lbl">Registered Members</div><div class="att-kpi-val" id="att-kpi-total">0</div><div class="att-kpi-sub">Active field staff</div></div>
+          <div class="att-kpi-card tone-emerald"><div class="att-kpi-lbl">Active in Field</div><div class="att-kpi-val" id="att-kpi-active">0</div><div class="att-kpi-sub">Currently checked in</div></div>
+          <div class="att-kpi-card tone-blue"><div class="att-kpi-lbl">Completed</div><div class="att-kpi-val" id="att-kpi-completed">0</div><div class="att-kpi-sub">Checked out</div></div>
+          <div class="att-kpi-card tone-amber"><div class="att-kpi-lbl">Not Marked</div><div class="att-kpi-val" id="att-kpi-absent">0</div><div class="att-kpi-sub">Absent / pending</div></div>
+          <div class="att-kpi-card tone-indigo"><div class="att-kpi-lbl">Working Hours</div><div class="att-kpi-val" id="att-kpi-hours">0h</div><div class="att-kpi-sub">Total field hours</div></div>
+          <div class="att-kpi-card tone-sky"><div class="att-kpi-lbl">Locations Visited</div><div class="att-kpi-val" id="att-kpi-locations">0</div><div class="att-kpi-sub">Unique sites visited</div></div>
+          <div class="att-kpi-card tone-purple"><div class="att-kpi-lbl">Surveys Submitted</div><div class="att-kpi-val" id="att-kpi-surveys">0</div><div class="att-kpi-sub">Recce · Baseline · Rehab</div></div>
+        </div>
+
+        <!-- Filters & Excel Export Toolbar -->
+        <div class="card att-toolbar">
+          <div class="att-filters-grid">
+            <label class="att-field">
+              <span>Date</span>
+              <input type="date" id="att-filter-date" />
+            </label>
+            <label class="att-field">
+              <span>Field Member</span>
+              <select id="att-filter-member"><option value="">All Members</option></select>
+            </label>
+            <label class="att-field">
+              <span>District</span>
+              <select id="att-filter-district"><option value="">All Districts</option></select>
+            </label>
+            <label class="att-field">
+              <span>Municipality</span>
+              <select id="att-filter-municipality"><option value="">All Municipalities</option></select>
+            </label>
+            <label class="att-field">
+              <span>Project</span>
+              <select id="att-filter-project">
+                <option value="">All Projects</option>
+                <option value="prj-tz-01">Tanzania Water &amp; Sanitation</option>
+              </select>
+            </label>
+          </div>
+          <div class="att-toolbar-actions">
+            <button type="button" id="att-apply-filters" class="btn btn-primary btn-sm">Apply Filters</button>
+            <button type="button" id="att-reset-filters" class="btn btn-ghost btn-sm">All Dates / Reset</button>
+            <button type="button" id="att-export-xlsx" class="btn btn-secondary btn-sm">Export Excel (.xlsx)</button>
+          </div>
+        </div>
+
+        <!-- Individual Field Member Tracking Table -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Field Member Attendance</h3>
+              <div class="card-header-sub" id="att-table-sub">Click any member row to inspect their GPS movement map, activity timeline, or multi-day history.</div>
+            </div>
+            <span class="att-badge neutral" id="att-table-count">0 records</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Member Name</th>
+                  <th>Date</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Duration</th>
+                  <th>Locations</th>
+                  <th>Recce</th>
+                  <th>Baseline</th>
+                  <th>Rehab</th>
+                  <th>Distance</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="att-table-body">
+                <tr><td colspan="12" class="muted" style="text-align:center;padding:24px;">Open this tab to load live attendance records.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- GPS Map Tracking + Activity Timeline Split Panel -->
+        <div class="att-split-grid" id="att-detail-panel">
+          <div class="card att-map-card">
+            <div class="card-header">
+              <div>
+                <h3 id="att-map-title">GPS Map Tracking</h3>
+                <div class="card-header-sub" id="att-map-sub">Select a field member attendance row above to visualize their chronological route.</div>
+              </div>
+              <div class="segmented" id="att-basemap-toggle">
+                <button type="button" class="chip active" data-att-bm="street">Street</button>
+                <button type="button" class="chip" data-att-bm="satellite">Satellite</button>
+              </div>
+            </div>
+            <div id="att-map" class="att-map-canvas"></div>
+            <div class="att-map-legend">
+              <span class="att-leg-item"><span class="att-leg-dot green"></span>Start (Check-In)</span>
+              <span class="att-leg-item"><span class="att-leg-dot blue"></span>Visited Location</span>
+              <span class="att-leg-item"><span class="att-leg-dot yellow"></span>Survey Submitted</span>
+              <span class="att-leg-item"><span class="att-leg-dot red"></span>End (Check-Out)</span>
+              <span class="att-leg-item"><span class="att-leg-line"></span>Movement Path</span>
+            </div>
+          </div>
+
+          <div class="card att-timeline-card">
+            <div class="card-header">
+              <div>
+                <h3 id="att-tl-title">Activity Timeline</h3>
+                <div class="card-header-sub" id="att-tl-sub">Chronological sequence of check-in, visits, surveys, and check-out.</div>
+              </div>
+              <span class="att-badge neutral" id="att-tl-count">0 events</span>
+            </div>
+            <div id="att-timeline" class="att-timeline-list">
+              <div class="muted small" style="padding:18px 0;text-align:center;">No attendance day selected yet.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Individual Member Multi-Day History -->
+        <div class="card hidden" id="att-history-card">
+          <div class="card-header">
+            <div>
+              <h3 id="att-history-title">Member Attendance History</h3>
+              <div class="card-header-sub">Click any date row to load that day's GPS map and activity timeline.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="att-history-close">Close History</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Locations</th>
+                  <th>Surveys</th>
+                  <th>Distance</th>
+                  <th>Duration</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="att-history-body"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -1686,8 +1839,9 @@
   </div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261229j"></script>
+  <script defer src="app.js?v=20261229k"></script>
 </body>
 </html>
