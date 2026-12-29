@@ -1,5 +1,14 @@
 'use strict';
 
+// Anti-clickjacking defense-in-depth (GitHub Pages cannot send X-Frame-Options headers).
+try {
+  if (window.top !== window.self) {
+    window.top.location = window.self.location.href;
+  }
+} catch {
+  document.documentElement.style.display = 'none';
+}
+
 const state = {
   token: localStorage.getItem('tz_survey_token') || '',
   user: JSON.parse(localStorage.getItem('tz_survey_user') || 'null'),
