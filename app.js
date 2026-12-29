@@ -861,26 +861,32 @@ const HOME_STAGE_META = {
   RECCE: {
     kicker: 'Stage 01 · Identification & Assessment',
     title: 'Borehole Recce Assessment',
-    desc: 'First-visit technical inspection documenting borehole condition, pump type, water reliance, coordinates within a verified 500m geofence, and GPS-watermarked site photographs.',
-    highlights: ['31 Tanzania Regions', '189 Local Councils', 'Unique Serial Borehole IDs', 'Front & Additional Photos'],
+    desc: 'Initial field inspection capturing borehole functionality, pump subtype, water reliance, verified GPS location, and timestamped site photographs to qualify boreholes for rehabilitation.',
+    highlights: ['GPS-Tagged Inspection', 'Pump & Status Checks', 'Water Reliance & Hygiene', 'Front & Side Photos'],
     cta: 'View Recce Surveys',
     color: '#0f766e',
+    targetKey: 'recce',
+    fallbackLbl: 'Recce Completed',
   },
   BASELINE: {
     kicker: 'Stage 02 · Community & Household Data',
     title: 'Household & Community Baseline',
-    desc: 'Comprehensive household (Q32–Q60) and community representative (Q59–Q75) surveys capturing water fetching burden, fuel usage, health impacts, and consent before rehabilitation.',
-    highlights: ['Multiple per Borehole', 'Household + Community', 'Stove & Beneficiary Photos', 'Offline Auto-Save Drafts'],
+    desc: 'Captures household water fetching effort (min/day & meters), boiling & stove fuel usage (TZS), health impacts, National ID, beneficiary signature, and an optional Community Representative survey.',
+    highlights: ['Household Q1–Q38', 'Optional Community Rep Q1–Q18', 'National ID & Signature Pad', 'Conditional Smart Logic'],
     cta: 'View Baseline Surveys',
     color: '#2563eb',
+    targetKey: 'baseline',
+    fallbackLbl: 'Baseline Completed',
   },
   REHAB: {
     kicker: 'Stage 03 · 6-Stage Rehabilitation Lifecycle',
     title: 'Borehole Rehabilitation & Handover',
-    desc: 'Full lifecycle tracking from pre-rehab assessment, mechanical repairs, post-rehab testing, and community handover to OYU plate documentation and verified signatures.',
-    highlights: ['Pre / During / Post Photos', 'Separate Sheet Columns', '3 Verified Signatures', 'Carbon Compliance Ready'],
+    desc: 'Complete 6-stage lifecycle tracking from pre-rehab water quality and mechanical repairs to post-rehab flow testing, site clearing, community handover, and carbon compliance documentation.',
+    highlights: ['Pre / During / Post Photos', 'Water Quality & Flow Tests', '3 Verified Signatures', 'Carbon Compliance Ready'],
     cta: 'View Rehab Surveys',
     color: '#7c3aed',
+    targetKey: 'rehab',
+    fallbackLbl: 'Rehab Completed',
   },
 };
 
@@ -927,8 +933,19 @@ function renderHomeStageDetail(stageKey) {
       if (dEl) dEl.textContent = meta.desc;
       if (hEl) hEl.innerHTML = meta.highlights.map((h) => `<span>${esc(h)}</span>`).join('');
       const stageCount = key === 'RECCE' ? _hmLastStats.recce : key === 'BASELINE' ? _hmLastStats.baseline : _hmLastStats.rehab;
-      const pct = _hmLastStats.total > 0 ? Math.round((stageCount / _hmLastStats.total) * 100) : 0;
-      if (sEl) { sEl.textContent = `${pct}%`; sEl.style.color = meta.color; }
+      const tCfg = loadTargetConfig();
+      const activeMode = tCfg.mode === 'yearly' ? 'yearly' : 'monthly';
+      const activeTargets = activeMode === 'yearly' ? tCfg.yearly : tCfg.monthly;
+      const stageTarget = Math.max(0, Math.round(Number(activeTargets?.[meta.targetKey] || 0)));
+      const lblEl = document.querySelector('.hm-sd-metric-lbl');
+      if (stageTarget > 0) {
+        const pct = Math.min(100, Math.round((stageCount / stageTarget) * 100));
+        if (lblEl) lblEl.textContent = `${activeMode === 'yearly' ? 'Yearly' : 'Monthly'} Target Achieved`;
+        if (sEl) { sEl.textContent = `${pct}%`; sEl.style.color = meta.color; }
+      } else {
+        if (lblEl) lblEl.textContent = meta.fallbackLbl;
+        if (sEl) { sEl.textContent = stageCount.toLocaleString(); sEl.style.color = meta.color; }
+      }
       if (cta) {
         cta.style.background = meta.color;
         cta.innerHTML = `${esc(meta.cta)} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
