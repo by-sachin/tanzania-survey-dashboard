@@ -761,7 +761,6 @@ const SECTION_META = {
   team: ['Team Members', 'Manage field team members, module permissions, KYC approval, and assigned locations.', 'Team Members'],
   attendance: ['Field Attendance & Activity Tracking', 'Daily check-in/out oversight, GPS movement routes, chronological timelines, and Excel reporting.', 'Field Attendance'],
   'form-builder': ['Form Builder', 'Manage versioned Recce, Baseline, and Rehab schemas with conditional logic.', 'Form Builder'],
-  admin: ['Sync & OneDrive', 'Configure Survey ID rules, resolve conflicts, and monitor sync activity.', 'Sync & OneDrive'],
   admins: ['Admin Control', 'Create and manage dashboard administrator accounts and access status.', 'Admin Control'],
   notifications: ['Send Mobile Notification', 'Broadcast a notification to mobile field apps or selected users.', 'Notifications'],
   'audit-logs': ['Audit Logs', 'Complete chronological trail of backend logins, logouts, surveys, approvals, and team actions.', 'Audit Logs'],
@@ -818,7 +817,6 @@ async function switchSection(section) {
   if (section === 'attendance') await loadAttendance();
   if (section === 'form-builder') await loadFormBuilder();
   if (section === 'boreholes') await loadBoreholes();
-  if (section === 'admin') await loadAdmin();
   if (section === 'admins') await loadAdmins();
   if (section === 'notifications') await loadBroadcastStudio();
   if (section === 'audit-logs') await loadAuditLogs();
@@ -3834,71 +3832,6 @@ function highlightBoreholeRow(id) {
   });
 }
 
-// ----- Admin, Conflicts & OneDrive -----
-async function loadAdmin() {
-  const [cfg, cnf, logs] = await Promise.all([
-    api('/api/config'),
-    api('/api/conflicts'),
-    api('/api/sync/logs'),
-  ]);
-  document.getElementById('cfg-template').value = cfg.surveyIdTemplate;
-  document.getElementById('cfg-distance').value = cfg.maxDistanceMeters;
-  document.getElementById('cfg-accuracy').value = cfg.maxAccuracyMeters;
-
-  const od = cfg.onedrive;
-  document.getElementById('onedrive-details').innerHTML = `
-    <p style="margin-top:0;"><strong>Mode:</strong> <span class="pill ${od.mode === 'graph' ? 'pill-success' : 'pill-info'}">${esc(od.mode)}</span> &nbsp; <strong>Graph API:</strong> ${od.graphConfigured ? 'Configured' : 'Local staging active'}</p>
-    <p><strong>Auth Flow:</strong> ${esc(od.authFlow)}</p>
-    <p style="margin-bottom:4px;"><strong>Folder Structure:</strong></p>
-    <ul style="margin:4px 0 10px;padding-left:18px;">${od.folders.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
-    <p class="muted" style="margin-bottom:0;">${esc(od.notes)}</p>`;
-
-  const cBody = document.querySelector('#conflicts-table tbody');
-  cBody.innerHTML = cnf.conflicts.length
-    ? cnf.conflicts
-        .map(
-          (c) => `<tr>
-            <td>${esc(c.conflictType)}</td>
-            <td><strong>${esc(c.boreholeId || '—')}</strong></td>
-            <td>${esc(c.surveyType || '—')}</td>
-            <td><code>${esc(c.incomingSurveyId || '—')}</code></td>
-            <td><code>${esc(c.existingSurveyId || '—')}</code></td>
-            <td>${esc(c.deviceId || '—')} · ${esc(c.surveyorName || '—')}</td>
-            <td class="small">${esc(c.reason)}</td>
-            <td><span class="pill ${c.resolution === 'open' ? 'pill-warning' : 'pill-success'}">${esc(c.resolution)}</span></td>
-            <td>${c.resolution === 'open' ? `<button class="btn btn-outline btn-xs" data-resolve="${esc(c.id)}">Keep Existing</button>` : 'Resolved'}</td>
-          </tr>`
-        )
-        .join('')
-    : '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">No sync conflicts recorded.</td></tr>';
-
-  cBody.querySelectorAll('[data-resolve]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      await api(`/api/conflicts/${encodeURIComponent(btn.dataset.resolve)}/resolve`, {
-        method: 'POST',
-        body: JSON.stringify({ resolution: 'kept_existing' }),
-      });
-      toast('Conflict resolved (existing record preserved).');
-      await loadAdmin();
-    });
-  });
-
-  document.querySelector('#logs-table tbody').innerHTML = logs.logs.length
-    ? logs.logs
-        .map(
-          (l) => `<tr>
-            <td class="small" style="white-space:nowrap;">${esc(l.created_at.slice(0, 19).replace('T', ' '))}</td>
-            <td><code>${esc(l.event_type)}</code></td>
-            <td>${esc(l.survey_id || '—')}</td>
-            <td>${esc(l.device_id || '—')}</td>
-            <td>${syncBadge(l.status === 'conflict' ? 'failed' : l.status)}</td>
-            <td class="small">${esc(l.message || '')}</td>
-          </tr>`
-        )
-        .join('')
-    : '<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">No sync events logged yet.</td></tr>';
-}
-
 // ----- Team Members Module -----
 function moduleChipClass(name) {
   const n = String(name || '').toLowerCase();
@@ -5594,23 +5527,6 @@ document.getElementById('team-add-btn')?.addEventListener('click', () => openTea
 document.getElementById('team-search')?.addEventListener('input', loadTeamMembers);
 ['team-from', 'team-to', 'team-filter-status'].forEach((id) => {
   document.getElementById(id)?.addEventListener('change', loadTeamMembers);
-});
-
-document.getElementById('config-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try {
-    await api('/api/config', {
-      method: 'PUT',
-      body: JSON.stringify({
-        surveyIdTemplate: document.getElementById('cfg-template').value.trim(),
-        maxDistanceMeters: Number(document.getElementById('cfg-distance').value),
-        maxAccuracyMeters: Number(document.getElementById('cfg-accuracy').value),
-      }),
-    });
-    toast('Configuration saved.');
-  } catch (err) {
-    toast(err.message, true);
-  }
 });
 
 // Delegated listener so both static and dynamically injected Cancel/Close buttons and backdrops close modals reliably.

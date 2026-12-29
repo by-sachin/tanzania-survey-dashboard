@@ -225,12 +225,6 @@
           </svg>
           <span class="nav-label">Form Builder</span>
         </button>
-        <button class="nav-item" data-section="admin" title="Sync &amp; OneDrive">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" />
-          </svg>
-          <span class="nav-label">Sync &amp; OneDrive</span>
-        </button>
         <button class="nav-item" data-section="admins" title="Admin Control">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" />
@@ -1276,72 +1270,6 @@
         </div>
       </section>
 
-      <!-- SECTION 5: ADMIN, CONFLICTS & ONEDRIVE -->
-      <section id="section-admin" class="section-panel hidden">
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header"><h3>Survey ID &amp; GPS Rules</h3></div>
-            <form id="config-form">
-              <label class="field">
-                <span>Survey / Borehole ID Template</span>
-                <input id="cfg-template" type="text" placeholder="{PROV}-{DIST}-{MUNI}-W{WARD}-{SEQ}" />
-                <small class="muted">Example: <code>AR-AR-AR-W01-001</code> · Tokens: <code>{PROV}</code> <code>{DIST}</code> <code>{MUNI}</code> <code>{WARD}</code> <code>{DEV}</code> <code>{SEQ}</code></small>
-              </label>
-              <div class="grid-2">
-                <label class="field">
-                  <span>Max Borehole Distance (m)</span>
-                  <input id="cfg-distance" type="number" min="1" max="500" />
-                </label>
-                <label class="field">
-                  <span>Max GPS Accuracy (m)</span>
-                  <input id="cfg-accuracy" type="number" min="1" max="200" />
-                </label>
-              </div>
-              <button type="submit" class="btn btn-primary btn-sm">Save Configuration</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <div class="card-header"><h3>Microsoft OneDrive Storage</h3></div>
-            <div id="onedrive-details" class="small"></div>
-          </div>
-        </div>
-
-        <div class="card table-card" style="margin-bottom:16px;">
-          <div class="card-header"><h3>Offline Sync Conflicts</h3></div>
-          <div class="table-wrap">
-            <table id="conflicts-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Borehole</th>
-                  <th>Survey</th>
-                  <th>Incoming ID</th>
-                  <th>Existing ID</th>
-                  <th>Device / Surveyor</th>
-                  <th>Reason</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card table-card">
-          <div class="card-header"><h3>Recent Sync Activity</h3></div>
-          <div class="table-wrap">
-            <table id="logs-table">
-              <thead>
-                <tr><th>Time</th><th>Event</th><th>Survey ID</th><th>Device</th><th>Status</th><th>Message</th></tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
       <!-- SECTION 5A: ADMIN CONTROL -->
       <section id="section-admins" class="section-panel hidden">
         <div class="team-kpi-grid admins-kpi-grid">
@@ -1853,6 +1781,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261229x"></script>
+  <script defer src="app.js?v=20261229y"></script>
 </body>
 </html>
