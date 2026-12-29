@@ -2093,12 +2093,12 @@ async function loadFormSchemaForSurvey(s) {
   if (state.cachedForms[type]?.length) return state.cachedForms[type];
 
   const staticPath = type === 'BASELINE'
-    ? 'data/forms/baseline_v2.json?v=20261230v9'
+    ? 'data/forms/baseline_v2.json?v=20261230v10'
     : type === 'REHAB'
       ? 'data/forms/rehab_v1.json?v=20261230v2'
       : 'data/forms/recce_v2.json?v=20261228v5';
   try {
-    const r = await fetch(staticPath, { cache: 'default' });
+    const r = await fetch(staticPath, { cache: 'no-store' });
     if (r.ok) {
       const fields = await r.json();
       if (Array.isArray(fields) && fields.length) {
