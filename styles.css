@@ -4565,6 +4565,8 @@ body {
   max-width: 1560px;
 }
 .section-panel:not(.hidden) {
+  position: relative;
+  z-index: 1;
   animation: hmFadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -4588,6 +4590,8 @@ body {
   font-weight: 700;
 }
 .topbar {
+  position: relative;
+  z-index: 120;
   padding: 16px 20px;
   margin-bottom: 20px;
   background: rgba(255, 255, 255, 0.88);
