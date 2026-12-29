@@ -3526,51 +3526,112 @@ async function downloadExport(format) {
 }
 
 // ----- Dynamic Form Builder -----
+const FORM_FALLBACK_ASSETS = {
+  RECCE: { file: 'assets/forms/recce_v2.json', title: 'Borehole Recce Survey Form', baseVersion: 2 },
+  BASELINE: { file: 'assets/forms/baseline_v2.json', title: 'Household Baseline Survey Form', baseVersion: 2 },
+  REHAB: { file: 'assets/forms/rehab_v1.json', title: 'Borehole Rehabilitation Survey Form', baseVersion: 1 },
+};
+
 async function loadFormBuilder() {
-  const res = await api(`/api/forms?history=true&type=${state.builderType}`);
-  state.formsHistory = res.forms;
-  const active = res.forms.find((f) => f.isActive) || res.forms[0];
-  state.builderTitle = active?.title || `${state.builderType} Survey Form`;
-  state.builderFields = JSON.parse(JSON.stringify(active?.fields || []));
-  document.getElementById('builder-version-badge').textContent = `Active: v${active?.version || 1}`;
+  const type = state.builderType || 'RECCE';
+  const badge = document.getElementById('builder-version-badge');
+  const histEl = document.getElementById('builder-history');
+  const listEl = document.getElementById('builder-fields-list');
+  if (listEl) listEl.innerHTML = '<div class="muted small" style="padding:18px;text-align:center;">Loading form schema...</div>';
+
+  let serverForms = [];
+  try {
+    const res = await api(`/api/forms?history=true&type=${encodeURIComponent(type)}`);
+    serverForms = Array.isArray(res.forms) ? res.forms : [];
+  } catch (err) {
+    toast(err.message || 'Could not reach server forms API.', true);
+  }
+
+  state.formsHistory = serverForms;
+  const active = serverForms.find((f) => f.isActive) || serverForms[0];
+
+  if (active && Array.isArray(active.fields) && active.fields.length) {
+    state.builderTitle = active.title || `${type} Survey Form`;
+    state.builderFields = JSON.parse(JSON.stringify(active.fields));
+    if (badge) badge.textContent = `Active: v${active.version}`;
+    if (histEl) {
+      histEl.innerHTML = serverForms
+        .map(
+          (f) => `<div class="list-item">
+            <div><strong>v${f.version}</strong> — ${esc(f.title)} <span class="muted">(${f.fields.length} fields)</span> ${f.isActive ? '<span class="pill pill-success">Active</span>' : ''}</div>
+            <div class="muted">${esc(f.publishedBy || 'System')} · ${esc(String(f.createdAt || '').slice(0, 16).replace('T', ' '))}</div>
+          </div>`
+        )
+        .join('');
+    }
+  } else {
+    // Load the exact bundled mobile form schema so admins can edit all real questions immediately.
+    const meta = FORM_FALLBACK_ASSETS[type] || FORM_FALLBACK_ASSETS.RECCE;
+    try {
+      const resp = await fetch(`${meta.file}?v=20261230c`);
+      const fields = await resp.json();
+      state.builderTitle = meta.title;
+      state.builderFields = Array.isArray(fields) ? fields : [];
+      if (badge) badge.textContent = `Default: v${meta.baseVersion} (${state.builderFields.length} fields)`;
+      if (histEl) {
+        histEl.innerHTML = `<div class="list-item">
+          <div><strong>Default Mobile Schema (v${meta.baseVersion})</strong> — ${esc(meta.title)} <span class="muted">(${state.builderFields.length} fields)</span> <span class="pill pill-info">Ready to Publish</span></div>
+          <div class="muted">Edit any question below and click <strong>Publish Version</strong> to push updates to all mobile apps.</div>
+        </div>`;
+      }
+    } catch {
+      state.builderTitle = meta.title;
+      state.builderFields = [];
+      if (badge) badge.textContent = 'Empty';
+      if (histEl) histEl.innerHTML = '<div class="muted small" style="padding:12px;">No saved versions yet.</div>';
+    }
+  }
+
   renderBuilderFields();
-  document.getElementById('builder-history').innerHTML = res.forms
-    .map(
-      (f) => `<div class="list-item">
-        <div><strong>v${f.version}</strong> — ${esc(f.title)} <span class="muted">(${f.fields.length} fields)</span> ${f.isActive ? '<span class="pill pill-success">Active</span>' : ''}</div>
-        <div class="muted">${esc(f.publishedBy || 'System')} · ${esc(f.createdAt.slice(0, 16).replace('T', ' '))}</div>
-      </div>`
-    )
-    .join('');
 }
 
 function renderBuilderFields() {
   const types = ['section', 'readonly', 'text', 'textarea', 'number', 'date', 'dropdown', 'multiselect', 'photo', 'signature', 'consent'];
   const container = document.getElementById('builder-fields-list');
+  if (!container) return;
+  if (!state.builderFields.length) {
+    container.innerHTML = '<div class="muted small" style="padding:24px;text-align:center;">No questions yet. Click <strong>Add Question</strong> to start building this form.</div>';
+    return;
+  }
   container.innerHTML = state.builderFields
     .map((f, idx) => {
       const showOpts = f.type === 'dropdown' || f.type === 'multiselect';
       const showPhoto = f.type === 'photo';
+      const hasComplexRule = f.showIf && (Array.isArray(f.showIf.all) || Array.isArray(f.showIf.any));
+      const hasCascade = Boolean(f.dependsOn && f.optionsMap);
       return `<div class="builder-item" data-idx="${idx}">
         <div>
           <div class="builder-grid">
-            <input type="text" data-k="label" value="${esc(f.label)}" placeholder="Question label" />
-            <input type="text" data-k="id" value="${esc(f.id)}" placeholder="field_id" />
+            <input type="text" data-k="label" value="${esc(f.label || '')}" placeholder="Question label" />
+            <input type="text" data-k="id" value="${esc(f.id || '')}" placeholder="field_id" />
             <select data-k="type">${types.map((t) => `<option value="${t}" ${f.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
             <label style="display:flex;align-items:center;gap:6px;font-size:0.81rem;color:var(--text-secondary);">
               <input type="checkbox" data-k="required" ${f.required ? 'checked' : ''} /> Mandatory
             </label>
           </div>
           <div class="builder-sub">
-            ${showOpts ? `<input type="text" data-k="options" value="${esc((f.options || []).join(', '))}" placeholder="Options (comma-separated)" />` : showPhoto ? `<input type="number" data-k="minPhotos" value="${f.minPhotos ?? 1}" min="0" max="10" placeholder="Min photos" />` : `<span class="muted small" style="align-self:center;">Standard ${esc(f.type)} field</span>`}
-            <input type="text" data-k="showIfField" value="${esc(f.showIf?.fieldId || '')}" placeholder="Show if field_id (optional)" />
-            <input type="text" data-k="showIfValue" value="${esc(f.showIf?.value || '')}" placeholder="Equals value" />
+            ${showOpts
+              ? (hasCascade
+                ? `<span class="muted small" style="align-self:center;">Dynamic options linked to <code>${esc(f.dependsOn)}</code> (preserved)</span>`
+                : `<input type="text" data-k="options" value="${esc((f.options || []).join(', '))}" placeholder="Options (comma-separated)" />`)
+              : showPhoto
+                ? `<input type="number" data-k="minPhotos" value="${f.minPhotos ?? 1}" min="0" max="10" placeholder="Min photos" />`
+                : `<span class="muted small" style="align-self:center;">Standard ${esc(f.type)} field</span>`}
+            ${hasComplexRule
+              ? `<span class="muted small" style="align-self:center;grid-column:span 2;">Complex conditional rule preserved automatically</span>`
+              : `<input type="text" data-k="showIfField" value="${esc(f.showIf?.fieldId || '')}" placeholder="Show if field_id (optional)" />
+                 <input type="text" data-k="showIfValue" value="${esc(f.showIf?.value || '')}" placeholder="Equals value" />`}
           </div>
         </div>
         <div class="builder-actions">
-          <button class="btn btn-outline btn-xs" data-act="up" ${idx === 0 ? 'disabled' : ''}>Up</button>
-          <button class="btn btn-outline btn-xs" data-act="down" ${idx === state.builderFields.length - 1 ? 'disabled' : ''}>Down</button>
-          <button class="btn btn-danger-outline btn-xs" data-act="del">Remove</button>
+          <button type="button" class="btn btn-outline btn-xs" data-act="up" ${idx === 0 ? 'disabled' : ''}>Up</button>
+          <button type="button" class="btn btn-outline btn-xs" data-act="down" ${idx === state.builderFields.length - 1 ? 'disabled' : ''}>Down</button>
+          <button type="button" class="btn btn-danger-outline btn-xs" data-act="del">Remove</button>
         </div>
       </div>`;
     })
@@ -3586,8 +3647,8 @@ function renderBuilderFields() {
         else if (k === 'options') f.options = inp.value.split(',').map((s) => s.trim()).filter(Boolean);
         else if (k === 'minPhotos') f.minPhotos = Number(inp.value) || 0;
         else if (k === 'showIfField' || k === 'showIfValue') {
-          const fid = row.querySelector('[data-k="showIfField"]').value.trim();
-          const fval = row.querySelector('[data-k="showIfValue"]').value.trim();
+          const fid = row.querySelector('[data-k="showIfField"]')?.value.trim() || '';
+          const fval = row.querySelector('[data-k="showIfValue"]')?.value.trim() || '';
           if (fid) f.showIf = { fieldId: fid, operator: 'eq', value: fval };
           else delete f.showIf;
         } else {
@@ -5529,15 +5590,28 @@ document.getElementById('builder-add-field').addEventListener('click', () => {
 });
 
 document.getElementById('builder-publish-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('builder-publish-btn');
+  if (!state.builderFields.length) {
+    toast('Add at least one question before publishing.', true);
+    return;
+  }
+  const missingLabel = state.builderFields.find((f) => !String(f.label || '').trim());
+  if (missingLabel) {
+    toast(`Question "${missingLabel.id || 'unnamed'}" is missing a label.`, true);
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Publishing...'; }
   try {
     const res = await api(`/api/forms/${state.builderType}`, {
       method: 'PUT',
       body: JSON.stringify({ title: state.builderTitle, fields: state.builderFields }),
     });
-    toast(`Published ${state.builderType} form v${res.version}!`);
+    toast(`Published ${state.builderType} form v${res.version}! Mobile apps will sync it automatically.`);
     await loadFormBuilder();
   } catch (err) {
-    toast(err.message, true);
+    toast(err.message || 'Could not publish form version.', true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Publish Version'; }
   }
 });
 
