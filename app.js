@@ -3250,7 +3250,10 @@ async function openEditSurveyModal(s, reopenDetail = false) {
             <h4>Survey Sections</h4>
             <p>Select any step below to edit the parameters for that section</p>
           </div>
-          <button type="button" class="btn ${showAllSections ? 'btn-primary' : 'btn-ghost'} btn-sm" id="sve-all-toggle">${showAllSections ? 'Single Section View' : 'All Sections'}</button>
+          <button type="button" class="sd-all-btn ${showAllSections ? 'active' : ''}" id="sve-all-toggle">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            ${showAllSections ? 'Single Section View' : 'All Sections'}
+          </button>
         </div>
         <div class="sve-stepper">
           ${sections.map((sec, idx) => `
