@@ -6651,8 +6651,9 @@ function openMemberAttendanceHistory(userId, name) {
   const body = document.getElementById('att-history-body');
   if (!card || !body) return;
   if (title) title.textContent = `Field Member: ${name} — Attendance History`;
-  const all = (_attState.data?.historyAll || []).filter((r) => r.userId === userId)
-    .sort((a, b) => (b.attendanceDate || '').localeCompare(a.attendanceDate || ''));
+  const all = dedupeAttendanceRecords(
+    (_attState.data?.historyAll || []).filter((r) => r.userId === userId)
+  ).sort((a, b) => (b.attendanceDate || '').localeCompare(a.attendanceDate || ''));
   if (!all.length) {
     body.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:18px;">No historical attendance records found for this member.</td></tr>';
   } else {
@@ -6734,20 +6735,64 @@ function populateAttendanceFilterOptions(data) {
   fillSel(muniSel, munis, 'All Municipalities', (x) => x, (x) => x);
 }
 
+function dedupeAttendanceRecords(records) {
+  const rank = (status) => {
+    const s = String(status || '').toLowerCase();
+    if (s === 'completed') return 4;
+    if (s === 'active') return 3;
+    if (s === 'incomplete') return 2;
+    return 1;
+  };
+  const ts = (iso) => {
+    const t = new Date(iso || 0).getTime();
+    return Number.isFinite(t) ? t : 0;
+  };
+  const byKey = new Map();
+  for (const r of (records || [])) {
+    const who = String(r.userId || r.memberName || '').trim().toLowerCase();
+    const day = String(r.attendanceDate || '').trim();
+    if (!who || !day) continue;
+    const key = `${who}|${day}`;
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, r);
+      continue;
+    }
+    const rScore = rank(r.status);
+    const pScore = rank(prev.status);
+    const rTime = Math.max(ts(r.endTime), ts(r.serverUpdatedAt), ts(r.startTime));
+    const pTime = Math.max(ts(prev.endTime), ts(prev.serverUpdatedAt), ts(prev.startTime));
+    const rWork = (r.summary?.totalSurveys || 0) + (r.summary?.locationsVisited || 0);
+    const pWork = (prev.summary?.totalSurveys || 0) + (prev.summary?.locationsVisited || 0);
+    const replace = rScore > pScore || (rScore === pScore && (rTime > pTime || (rTime === pTime && rWork > pWork)));
+    if (replace) byKey.set(key, r);
+  }
+  return Array.from(byKey.values()).sort((a, b) =>
+    (String(b.attendanceDate || '') + String(b.startTime || '')).localeCompare(String(a.attendanceDate || '') + String(a.startTime || ''))
+  );
+}
+
 function renderAttendanceOverview(data) {
+  const rawRecords = data?.records || [];
+  const records = dedupeAttendanceRecords(rawRecords);
+  if (data) data.records = records;
   const k = data?.kpis || {};
+  const activeCount = records.filter((r) => String(r.status || '').toLowerCase() === 'active').length;
+  const completedCount = records.filter((r) => String(r.status || '').toLowerCase() === 'completed').length;
+  const totalMinutes = records.reduce((acc, r) => acc + Number(r.summary?.totalDurationMinutes || 0), 0);
+  const totalLocations = records.reduce((acc, r) => acc + Number(r.summary?.locationsVisited || 0), 0);
+  const totalSurveys = records.reduce((acc, r) => acc + Number(r.summary?.totalSurveys || 0), 0);
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   set('att-kpi-total', k.totalRegisteredMembers ?? 0);
-  set('att-kpi-active', k.activeInField ?? 0);
-  set('att-kpi-completed', k.completedCount ?? 0);
+  set('att-kpi-active', activeCount);
+  set('att-kpi-completed', completedCount);
   set('att-kpi-absent', k.absentCount ?? 0);
-  set('att-kpi-hours', `${k.totalWorkingHours ?? 0}h`);
-  set('att-kpi-locations', k.totalLocationsVisited ?? 0);
-  set('att-kpi-surveys', k.totalSurveysSubmitted ?? 0);
+  set('att-kpi-hours', `${Math.round((totalMinutes / 60) * 10) / 10}h`);
+  set('att-kpi-locations', totalLocations);
+  set('att-kpi-surveys', totalSurveys);
 
   populateAttendanceFilterOptions(data);
 
-  const records = data?.records || [];
   const absent = data?.absentMembers || [];
   const rows = records.concat(absent);
   const countEl = document.getElementById('att-table-count');
