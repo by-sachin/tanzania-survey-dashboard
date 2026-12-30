@@ -126,15 +126,33 @@ window.GisMap = (() => {
     return null;
   }
 
+  function surveyTypeSize(surveyType, selected = false) {
+    const t = String(surveyType || '').toUpperCase();
+    // Concentric sizing so overlapping Recce/Baseline/Rehab points at the same GPS all remain visible.
+    if (t === 'REHAB') return selected ? 32 : 26;
+    if (t === 'BASELINE') return selected ? 26 : 20;
+    if (t === 'RECCE') return selected ? 20 : 14;
+    return selected ? 22 : 15;
+  }
+
+  function surveyTypeZOffset(surveyType, selected = false) {
+    if (selected) return 500;
+    const t = String(surveyType || '').toUpperCase();
+    if (t === 'RECCE') return 300;
+    if (t === 'BASELINE') return 200;
+    if (t === 'REHAB') return 100;
+    return 0;
+  }
+
   function createBoreholeIcon(status, selected = false, surveyType = '') {
     const t = String(surveyType || '').toUpperCase();
     const color = surveyTypeColor(t) || statusColor(status);
     const borderCol = t === 'BASELINE' ? '#a16207' : '#ffffff';
-    const size = selected ? 22 : 15;
+    const size = surveyTypeSize(t, selected);
     const ring = selected ? `<span class="gis-marker-pulse" style="border-color:${color};"></span>` : '';
     return L.divIcon({
       className: 'gis-marker-wrap',
-      html: `${ring}<span class="gis-marker-dot${selected ? ' is-selected' : ''}" style="width:${size}px;height:${size}px;background:${color};border:2px solid ${borderCol};box-shadow:0 0 0 1.5px rgba(15,23,42,0.35),0 2px 6px rgba(0,0,0,0.4);"></span>`,
+      html: `${ring}<span class="gis-marker-dot${selected ? ' is-selected' : ''}" style="width:${size}px;height:${size}px;background:${color};border:1.5px solid ${borderCol};box-shadow:0 0 0 1px rgba(15,23,42,0.35),0 2px 6px rgba(0,0,0,0.38);"></span>`,
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
       popupAnchor: [0, -(size / 2 + 4)],
@@ -145,12 +163,13 @@ window.GisMap = (() => {
     const t = String(surveyType || '').toUpperCase();
     const color = surveyTypeColor(t) || '#ef4444';
     const borderCol = t === 'BASELINE' ? '#a16207' : '#ffffff';
+    const size = surveyTypeSize(t, false);
     return L.divIcon({
       className: 'gis-marker-wrap',
-      html: `<span class="gis-survey-pin" style="background:${color};border:2px solid ${borderCol};box-shadow:0 0 0 1px rgba(15,23,42,0.3),0 2px 5px rgba(0,0,0,0.35);"></span>`,
-      iconSize: [14, 14],
-      iconAnchor: [7, 7],
-      popupAnchor: [0, -8],
+      html: `<span class="gis-survey-pin" style="width:${size}px;height:${size}px;background:${color};border:1.5px solid ${borderCol};box-shadow:0 0 0 1px rgba(15,23,42,0.3),0 2px 5px rgba(0,0,0,0.35);"></span>`,
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+      popupAnchor: [0, -(size / 2 + 2)],
     });
   }
 
@@ -716,7 +735,7 @@ window.GisMap = (() => {
       const marker = L.marker([lat, lon], {
         icon: createBoreholeIcon(b.status, isSelected, b.surveyType),
         title: `${b.boreholeId}${b.surveyType ? ` (${b.surveyType})` : ''} — ${b.name || ''}`,
-        zIndexOffset: isSelected ? 400 : 0,
+        zIndexOffset: surveyTypeZOffset(b.surveyType, isSelected),
       });
 
       const bhPhotos = (Array.isArray(b.photos) && b.photos.length ? b.photos : options.photosByBorehole?.get?.(b.boreholeId)) || [];
@@ -756,7 +775,7 @@ window.GisMap = (() => {
       const marker = L.marker([Number(s.latitude), Number(s.longitude)], {
         icon: createSurveyPinIcon(s.surveyType),
         title: `${s.surveyId} (${s.surveyType})`,
-        zIndexOffset: 100,
+        zIndexOffset: surveyTypeZOffset(s.surveyType, false),
       });
       marker.bindPopup(buildSurveyPopupHtml(s), { maxWidth: 280, className: 'gis-leaflet-popup' });
       marker.addTo(inst.surveyLayer);
@@ -771,7 +790,7 @@ window.GisMap = (() => {
     if (inst.selectedId && inst.markersById.has(inst.selectedId)) {
       const prev = inst.markersById.get(inst.selectedId);
       prev.marker.setIcon(createBoreholeIcon(prev.data.status, false, prev.data.surveyType));
-      prev.marker.setZIndexOffset(0);
+      prev.marker.setZIndexOffset(surveyTypeZOffset(prev.data.surveyType, false));
     }
 
     inst.selectedId = boreholeId;
