@@ -5307,7 +5307,7 @@ function openTeamMemberModal(existing = null) {
         </label>
       </div>
       <div class="field">
-        <span>Allowed Modules</span>
+        <span>Allowed Modules (Tasks)</span>
         <div class="checkbox-row">
           ${['All Modules', 'Recce', 'Baseline', 'Rehab', 'New Borehole'].map((mod) => `
             <label class="checkbox-pill">
@@ -5315,6 +5315,7 @@ function openTeamMemberModal(existing = null) {
               ${mod}
             </label>`).join('')}
         </div>
+        <div class="muted small" style="margin-top:4px;">Uncheck <strong>All Modules</strong> to restrict this member to specific tasks. Unchecked tasks (e.g. Rehab) will be locked in the mobile app.</div>
       </div>
       ${isEdit ? `
       <label class="checkbox-pill" style="margin-bottom:14px;">
@@ -5343,6 +5344,18 @@ function openTeamMemberModal(existing = null) {
 
   nameInput?.addEventListener('input', () => {
     if (!previewEl.querySelector('img')) renderPreviewInitials();
+  });
+
+  const modChecks = [...document.querySelectorAll('input[name="tm-mod"]')];
+  const allModCb = modChecks.find((cb) => cb.value === 'All Modules');
+  modChecks.forEach((cb) => {
+    cb.addEventListener('change', () => {
+      if (cb === allModCb && cb.checked) {
+        modChecks.forEach((other) => { if (other !== allModCb) other.checked = false; });
+      } else if (cb !== allModCb && cb.checked && allModCb) {
+        allModCb.checked = false;
+      }
+    });
   });
 
   pickBtn?.addEventListener('click', () => fileInput?.click());
