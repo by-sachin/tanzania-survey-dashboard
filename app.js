@@ -1010,7 +1010,7 @@ function renderHomeData(data, publicStats) {
   hmAnimateNumber(document.getElementById('hm-stat-households'), households);
 
   const subB = document.getElementById('hm-stat-boreholes-sub');
-  if (subB) subB.textContent = boreholes ? `${bh.active || 0} active · ${bh.needsRepair || 0} need repair` : 'Ready for registration';
+  if (subB) subB.textContent = (boreholes || recce) ? `${recce} recce · ${bh.active || 0} active · ${bh.needsRepair || 0} need repair` : 'Ready for registration';
   const subBs = document.getElementById('hm-stat-baseline-sub');
   if (subBs) subBs.textContent = baseline ? `${baseline} baseline record${baseline === 1 ? '' : 's'} submitted` : 'Baseline assessments pending';
   const subR = document.getElementById('hm-stat-rehab-sub');
