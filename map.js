@@ -9,7 +9,7 @@
 window.GisMap = (() => {
   const TZ_CENTER = [-6.369, 34.8888];
   const TZ_ZOOM = 6;
-  const MIN_MARKER_ZOOM = 5;
+  const MIN_MARKER_ZOOM = 0;
   const instances = new Map();
 
   const BASEMAPS = {
