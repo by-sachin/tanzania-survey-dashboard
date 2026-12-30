@@ -1796,10 +1796,32 @@ function getActiveBasemap(mapId) {
 }
 
 // ----- Survey Management Table (Clean Enterprise Layout) -----
+function parseSurveyTimestamp(raw) {
+  if (!raw) return 0;
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? 0 : raw.getTime();
+  const s = String(raw).trim();
+  if (!s) return 0;
+  const ms = Date.parse(s);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function toIsoDateKey(raw) {
+  if (!raw) return '';
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const ms = parseSurveyTimestamp(s);
+  if (!ms) return '';
+  const dt = new Date(ms);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function fmtShortDate(iso) {
   if (!iso) return '—';
-  const d = String(iso).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  const d = toIsoDateKey(iso);
+  if (!d) return String(iso).slice(0, 10);
   const [y, m, day] = d.split('-');
   return `${m}/${day}/${y}`;
 }
@@ -1922,7 +1944,7 @@ async function loadSurveys() {
     if (surveyorNameFilter && String(s.surveyorName || '').trim().toLowerCase() !== surveyorNameFilter) return false;
 
     if (fromFilter || toFilter) {
-      const rawDate = String(s.submittedAt || '').slice(0, 10);
+      const rawDate = toIsoDateKey(s.submittedAt);
       if (fromFilter && (!rawDate || rawDate < fromFilter)) return false;
       if (toFilter && (!rawDate || rawDate > toFilter)) return false;
     }
@@ -1935,6 +1957,14 @@ async function loadSurveys() {
       if (!hay.includes(searchFilter)) return false;
     }
     return true;
+  });
+
+  // Sort chronologically (newest submitted/updated first) so Date strings like "Wed Dec 30" never sort above ISO timestamps
+  rows.sort((a, b) => {
+    const aMs = Math.max(parseSurveyTimestamp(a.submittedAt), parseSurveyTimestamp(a.updatedAt || a.syncedAt));
+    const bMs = Math.max(parseSurveyTimestamp(b.submittedAt), parseSurveyTimestamp(b.updatedAt || b.syncedAt));
+    if (bMs !== aMs) return bMs - aMs;
+    return String(b.surveyId || '').localeCompare(String(a.surveyId || ''));
   });
 
   state.surveys = rows;
