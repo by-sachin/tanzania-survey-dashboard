@@ -175,31 +175,74 @@ function toast(msg, isError = false) {
   toast._t = setTimeout(() => el.classList.add('hidden'), isError ? 6000 : 3200);
 }
 
+const _inflightGets = new Map();
+window.__aqwaPerf = window.__aqwaPerf || [];
+
+function recordApiPerf(method, path, clientMs, serverPerf) {
+  const entry = {
+    at: new Date().toISOString(),
+    method,
+    path,
+    clientMs: Math.round(clientMs),
+    server: serverPerf || null,
+  };
+  window.__aqwaPerf.push(entry);
+  if (window.__aqwaPerf.length > 50) window.__aqwaPerf.shift();
+  if (clientMs >= 2000) {
+    console.info('[AQWA Perf]', `${method} ${path} ${Math.round(clientMs)}ms`, serverPerf || '');
+  }
+}
+
+function debounce(fn, waitMs = 250) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), waitMs);
+  };
+}
+
 async function api(path, options = {}) {
-  if (isAppsScriptMode()) {
-    const method = (options.method || 'GET').toUpperCase();
-    const parsedBody = options.body ? JSON.parse(options.body) : {};
-    const [pathname, queryStr = ''] = path.split('?');
-    const query = Object.fromEntries(new URLSearchParams(queryStr).entries());
-    return callAppsScript('route', { method, path: pathname, query, body: parsedBody }, 'POST');
+  const method = (options.method || 'GET').toUpperCase();
+  const dedupKey = method === 'GET' ? `${method}:${path}` : null;
+  if (dedupKey && _inflightGets.has(dedupKey)) {
+    return _inflightGets.get(dedupKey);
   }
-  const res = await fetch(apiUrl(path), {
-    ...options,
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
-  if (res.status === 401) {
-    logout();
-    throw new Error('Session expired. Please sign in again.');
+
+  const run = (async () => {
+    const t0 = performance.now();
+    if (isAppsScriptMode()) {
+      const parsedBody = options.body ? JSON.parse(options.body) : {};
+      const [pathname, queryStr = ''] = path.split('?');
+      const query = Object.fromEntries(new URLSearchParams(queryStr).entries());
+      const json = await callAppsScript('route', { method, path: pathname, query, body: parsedBody }, 'POST');
+      recordApiPerf(method, pathname, performance.now() - t0, json?._perf);
+      return json;
+    }
+    const res = await fetch(apiUrl(path), {
+      ...options,
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
+        ...(options.headers || {}),
+      },
+    });
+    if (res.status === 401) {
+      logout();
+      throw new Error('Session expired. Please sign in again.');
+    }
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    if (!res.ok) throw new Error(json?.error || json?.message || `HTTP ${res.status}`);
+    recordApiPerf(method, path.split('?')[0], performance.now() - t0, json?._perf);
+    return json;
+  })();
+
+  if (dedupKey) {
+    _inflightGets.set(dedupKey, run);
+    run.finally(() => _inflightGets.delete(dedupKey)).catch(() => {});
   }
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch {}
-  if (!res.ok) throw new Error(json?.error || json?.message || `HTTP ${res.status}`);
-  return json;
+  return run;
 }
 
 function isoDate(daysAgo = 0) {
@@ -4637,11 +4680,14 @@ function formatLocationChip(memberAssignments, memberId) {
 }
 
 async function loadTeamMembers() {
+  const refFresh = Date.now() - state.lastRefLoadedAt < 30000;
   const [usrRes, asgRes] = await Promise.all([
-    Date.now() - state.lastRefLoadedAt < 30000 && state.users.length
+    refFresh && state.users.length
       ? Promise.resolve({ users: state.users })
       : api('/api/users'),
-    api('/api/assignments'),
+    refFresh && state.assignments.length
+      ? Promise.resolve({ assignments: state.assignments })
+      : api('/api/assignments'),
   ]);
   state.users = usrRes.users || [];
   state.assignments = asgRes.assignments || [];
@@ -6637,10 +6683,10 @@ document.getElementById('builder-publish-btn').addEventListener('click', async (
   }
 });
 
-document.getElementById('bh-search').addEventListener('input', loadBoreholes);
+document.getElementById('bh-search').addEventListener('input', debounce(loadBoreholes, 250));
 
 document.getElementById('team-add-btn')?.addEventListener('click', () => openTeamMemberModal(null));
-document.getElementById('team-search')?.addEventListener('input', loadTeamMembers);
+document.getElementById('team-search')?.addEventListener('input', debounce(loadTeamMembers, 250));
 ['team-from', 'team-to', 'team-filter-status'].forEach((id) => {
   document.getElementById(id)?.addEventListener('change', loadTeamMembers);
 });
