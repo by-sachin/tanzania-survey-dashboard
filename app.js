@@ -4403,12 +4403,80 @@ function renderBuilderFields() {
 }
 
 // ----- Boreholes & GIS Map -----
-function updateBoreholeCounts() {
-  const all = state.boreholes;
-  document.getElementById('bh-count-all').textContent = all.length;
-  document.getElementById('bh-count-active').textContent = all.filter((b) => b.status === 'Active').length;
-  document.getElementById('bh-count-repair').textContent = all.filter((b) => b.status === 'Needs Repair').length;
-  document.getElementById('bh-count-inactive').textContent = all.filter((b) => b.status === 'Inactive').length;
+function getAllMapRecords() {
+  const records = [];
+  const bhWithSurveys = new Set();
+  const seenSurveyIds = new Set();
+  const combined = [...(state.surveys || []), ...(state.overviewSurveys || [])];
+
+  for (const s of combined) {
+    if (!s) continue;
+    const sType = String(s.surveyType || '').toUpperCase();
+    if (sType !== 'RECCE' && sType !== 'BASELINE' && sType !== 'REHAB') continue;
+    const sid = String(s.surveyId || s.id || `${s.boreholeId}-${sType}-${s.submittedAt}`);
+    if (seenSurveyIds.has(sid)) continue;
+    seenSurveyIds.add(sid);
+    if (s.boreholeId) bhWithSurveys.add(String(s.boreholeId));
+    records.push({
+      recordKey: `${sType}:${sid}`,
+      boreholeId: s.boreholeId || sid,
+      surveyId: sid,
+      surveyType: sType,
+      name: s.boreholeName || s.answers?.village || '',
+      province: s.province || s.answers?.province || '',
+      provinceCode: '',
+      district: s.district || s.answers?.district || '',
+      districtCode: '',
+      municipality: s.municipality || s.answers?.local_municipality || '',
+      municipalityCode: '',
+      surveyorName: s.surveyorName || '',
+      latitude: Number(s.latitude || 0),
+      longitude: Number(s.longitude || 0),
+      status: s.approvalStatus || 'pending',
+      photos: Array.isArray(s.photos) ? s.photos : [],
+      submittedAt: s.submittedAt || '',
+      surveyObj: s,
+    });
+  }
+
+  for (const b of state.boreholes || []) {
+    if (!b || bhWithSurveys.has(String(b.boreholeId))) continue;
+    records.push({
+      recordKey: `BH:${b.boreholeId}`,
+      boreholeId: b.boreholeId,
+      surveyId: '',
+      surveyType: '',
+      name: b.name || '',
+      province: b.province || '',
+      provinceCode: b.provinceCode || '',
+      district: b.district || '',
+      districtCode: b.districtCode || '',
+      municipality: b.municipality || '',
+      municipalityCode: b.municipalityCode || '',
+      surveyorName: '',
+      latitude: Number(b.latitude || 0),
+      longitude: Number(b.longitude || 0),
+      status: b.status || 'Active',
+      photos: [],
+      submittedAt: '',
+      surveyObj: null,
+    });
+  }
+
+  records.sort((a, b) => parseSurveyTimestamp(b.submittedAt) - parseSurveyTimestamp(a.submittedAt));
+  return records;
+}
+
+function updateBoreholeCounts(records = null) {
+  const all = records || getAllMapRecords();
+  const elAll = document.getElementById('bh-count-all');
+  const elRecce = document.getElementById('bh-count-recce');
+  const elBase = document.getElementById('bh-count-baseline');
+  const elRehab = document.getElementById('bh-count-rehab');
+  if (elAll) elAll.textContent = all.length;
+  if (elRecce) elRecce.textContent = all.filter((r) => r.surveyType === 'RECCE').length;
+  if (elBase) elBase.textContent = all.filter((r) => r.surveyType === 'BASELINE').length;
+  if (elRehab) elRehab.textContent = all.filter((r) => r.surveyType === 'REHAB').length;
 }
 
 function collectBoreholeMedia() {
@@ -4487,11 +4555,12 @@ function renderSelectedBoreholeCard(b, photosByBh, latestSurveyByBh) {
     card.innerHTML = '';
     return;
   }
-  const photos = photosByBh.get(b.boreholeId) || [];
-  const latest = latestSurveyByBh.get(b.boreholeId) || null;
+  const photos = (Array.isArray(b.photos) && b.photos.length ? b.photos : photosByBh.get(b.boreholeId)) || [];
+  const latest = b.surveyObj || latestSurveyByBh.get(b.boreholeId) || null;
   const lat = Number(b.latitude || 0);
   const lon = Number(b.longitude || 0);
-  const mapHref = `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}`;
+  const hasCoords = Math.abs(lat) > 0.0001 || Math.abs(lon) > 0.0001;
+  const mapHref = hasCoords ? `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lon}`)}` : '';
 
   const photosHtml = photos.length
     ? `
@@ -4523,13 +4592,12 @@ function renderSelectedBoreholeCard(b, photosByBh, latestSurveyByBh) {
       <div>
         <div class="bh-detail-title">
           <h3>${esc(b.boreholeId)}</h3>
-          <span class="pill ${bhStatusClass(b.status)}">${esc(b.status)}</span>
+          ${b.surveyType ? surveyTypePill(b.surveyType) : `<span class="pill ${bhStatusClass(b.status)}">${esc(b.status)}</span>`}
           <span class="sd-count-pill">${photos.length} photo${photos.length === 1 ? '' : 's'}</span>
         </div>
         <div class="bh-detail-sub">
-          ${esc(b.name || '—')} · ${esc([b.province, b.district, b.municipality].filter(Boolean).join(' / ') || '—')} ·
-          <code>${lat.toFixed(5)}, ${lon.toFixed(5)}</code>
-          <a class="sd-map-link" href="${esc(mapHref)}" target="_blank" rel="noopener" style="margin-left:6px;">View Map</a>
+          ${esc(b.name || '—')} · ${esc([b.province, b.district, b.municipality].filter(Boolean).join(' / ') || '—')}${b.surveyorName ? ` · <strong>${esc(b.surveyorName)}</strong>` : ''} ·
+          ${hasCoords ? `<code>${lat.toFixed(5)}, ${lon.toFixed(5)}</code> <a class="sd-map-link" href="${esc(mapHref)}" target="_blank" rel="noopener" style="margin-left:6px;">View Map</a>` : '<span class="muted">No GPS</span>'}
         </div>
       </div>
       <div class="bh-detail-actions">
@@ -4556,7 +4624,6 @@ function renderSelectedBoreholeCard(b, photosByBh, latestSurveyByBh) {
 }
 
 async function loadBoreholes() {
-  updateBoreholeCounts();
   if (!state.overviewSurveys?.length && !state.surveys?.length) {
     try {
       const sRes = await api('/api/surveys');
@@ -4564,20 +4631,19 @@ async function loadBoreholes() {
     } catch {}
   }
   const { photosByBh, latestSurveyByBh } = collectBoreholeMedia();
+  const allRecords = getAllMapRecords();
+  updateBoreholeCounts(allRecords);
 
   const q = document.getElementById('bh-search').value.trim().toLowerCase();
-  const statusFilter = state.bhStatusFilter;
+  const typeFilter = String(state.bhStatusFilter || '').toUpperCase();
 
-  const filtered = state.boreholes.filter((b) => {
-    if (statusFilter && b.status !== statusFilter) return false;
+  const filtered = allRecords.filter((b) => {
+    if (typeFilter && b.surveyType !== typeFilter) return false;
     if (!q) return true;
-    return (
-      b.boreholeId.toLowerCase().includes(q) ||
-      b.name.toLowerCase().includes(q) ||
-      b.district.toLowerCase().includes(q) ||
-      b.province.toLowerCase().includes(q) ||
-      b.municipality.toLowerCase().includes(q)
-    );
+    return [
+      b.boreholeId, b.surveyId, b.surveyType, b.name,
+      b.district, b.province, b.municipality, b.surveyorName,
+    ].filter(Boolean).join(' ').toLowerCase().includes(q);
   });
 
   window.GisMap.renderBoreholes('borehole-map', filtered, {
@@ -4586,40 +4652,47 @@ async function loadBoreholes() {
     photosByBorehole: photosByBh,
     fit: true,
     onSelect: (b) => {
-      state.bhSelectedId = b.boreholeId;
-      highlightBoreholeRow(b.boreholeId);
+      state.bhSelectedId = b.recordKey;
+      highlightBoreholeRow(b.recordKey);
       renderSelectedBoreholeCard(b, photosByBh, latestSurveyByBh);
     },
   });
 
-  const selectedBh = state.bhSelectedId ? filtered.find((x) => x.boreholeId === state.bhSelectedId) || null : null;
+  const selectedBh = state.bhSelectedId ? filtered.find((x) => x.recordKey === state.bhSelectedId) || null : null;
   renderSelectedBoreholeCard(selectedBh, photosByBh, latestSurveyByBh);
 
   const tbody = document.querySelector('#boreholes-table tbody');
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="muted" style="text-align:center;padding:28px;">No boreholes match the current filter.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="muted" style="text-align:center;padding:28px;">No records match the current filter.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered
     .map((b) => {
-      const bhPhotos = photosByBh.get(b.boreholeId) || [];
+      const bhPhotos = (Array.isArray(b.photos) && b.photos.length ? b.photos : photosByBh.get(b.boreholeId)) || [];
       const thumbHtml = bhPhotos.length
         ? (() => {
             const u = getPhotoDisplayUrls(bhPhotos[0].url);
             return `<img class="bh-thumb" src="${esc(u.primary)}" alt="${esc(b.boreholeId)}" data-fb1="${esc(u.fallback1)}" data-fb2="${esc(u.fallback2)}" referrerpolicy="no-referrer" loading="lazy" />`;
           })()
         : '<div class="bh-thumb-empty">—</div>';
-      return `<tr class="is-clickable${state.bhSelectedId === b.boreholeId ? ' is-selected' : ''}" data-bh-id="${esc(b.boreholeId)}">
+      const typeCell = b.surveyType ? surveyTypePill(b.surveyType) : '<span class="pill pill-neutral">Borehole</span>';
+      const statusCell = b.surveyObj
+        ? approvalStatusPill(String(b.status || 'pending').toLowerCase())
+        : `<span class="pill ${bhStatusClass(b.status)}">${esc(b.status)}</span>`;
+      const hasCoords = Math.abs(b.latitude) > 0.0001 || Math.abs(b.longitude) > 0.0001;
+      return `<tr class="is-clickable${state.bhSelectedId === b.recordKey ? ' is-selected' : ''}" data-bh-id="${esc(b.recordKey)}">
         <td class="bh-thumb-cell">${thumbHtml}</td>
         <td><strong>${esc(b.boreholeId)}</strong></td>
-        <td>${esc(b.name)}</td>
-        <td>${esc(b.province)} <span class="muted">(${esc(b.provinceCode)})</span></td>
-        <td>${esc(b.district)} <span class="muted">(${esc(b.districtCode)})</span></td>
-        <td>${esc(b.municipality)} <span class="muted">(${esc(b.municipalityCode)})</span></td>
-        <td><code>${Number(b.latitude).toFixed(5)}</code></td>
-        <td><code>${Number(b.longitude).toFixed(5)}</code></td>
-        <td><span class="pill ${bhStatusClass(b.status)}">${esc(b.status)}</span></td>
+        <td>${typeCell}</td>
+        <td>${esc(b.name || '—')}</td>
+        <td>${esc(b.province || '—')}${b.provinceCode ? ` <span class="muted">(${esc(b.provinceCode)})</span>` : ''}</td>
+        <td>${esc(b.district || '—')}${b.districtCode ? ` <span class="muted">(${esc(b.districtCode)})</span>` : ''}</td>
+        <td>${esc(b.municipality || '—')}${b.municipalityCode ? ` <span class="muted">(${esc(b.municipalityCode)})</span>` : ''}</td>
+        <td>${esc(b.surveyorName || '—')}</td>
+        <td>${hasCoords ? `<code>${Number(b.latitude).toFixed(5)}</code>` : '<span class="muted">—</span>'}</td>
+        <td>${hasCoords ? `<code>${Number(b.longitude).toFixed(5)}</code>` : '<span class="muted">—</span>'}</td>
+        <td>${statusCell}</td>
       </tr>`;
     })
     .join('');
@@ -4628,13 +4701,13 @@ async function loadBoreholes() {
 
   tbody.querySelectorAll('tr[data-bh-id]').forEach((row) => {
     row.addEventListener('click', () => {
-      const id = row.dataset.bhId;
-      const b = state.boreholes.find((x) => x.boreholeId === id);
+      const key = row.dataset.bhId;
+      const b = filtered.find((x) => x.recordKey === key);
       if (!b) return;
-      state.bhSelectedId = id;
-      highlightBoreholeRow(id);
+      state.bhSelectedId = key;
+      highlightBoreholeRow(key);
       renderSelectedBoreholeCard(b, photosByBh, latestSurveyByBh);
-      window.GisMap.selectBorehole('borehole-map', id, { fly: true, openPopup: true });
+      window.GisMap.selectBorehole('borehole-map', key, { fly: true, openPopup: true });
       document.getElementById('borehole-selected-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
   });

@@ -109,8 +109,25 @@ window.GisMap = (() => {
     return group;
   }
 
-  function createBoreholeIcon(status, selected = false) {
-    const color = statusColor(status);
+  function isValidGeoPoint(latRaw, lonRaw) {
+    const lat = Number(latRaw);
+    const lon = Number(lonRaw);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
+    if (Math.abs(lat) < 0.0001 && Math.abs(lon) < 0.0001) return false;
+    return true;
+  }
+
+  function surveyTypeColor(surveyType) {
+    const t = String(surveyType || '').toUpperCase();
+    if (t === 'BASELINE') return '#2563eb';
+    if (t === 'REHAB') return '#7c3aed';
+    if (t === 'RECCE') return '#0f766e';
+    return null;
+  }
+
+  function createBoreholeIcon(status, selected = false, surveyType = '') {
+    const color = surveyTypeColor(surveyType) || statusColor(status);
     const size = selected ? 20 : 14;
     const ring = selected ? `<span class="gis-marker-pulse" style="border-color:${color};"></span>` : '';
     return L.divIcon({
@@ -656,10 +673,10 @@ window.GisMap = (() => {
     if (!inst || !inst.map) return;
     const pts = [];
     inst.boreholes.forEach((b) => {
-      if (Number.isFinite(b.latitude) && Number.isFinite(b.longitude)) pts.push([b.latitude, b.longitude]);
+      if (isValidGeoPoint(b.latitude, b.longitude)) pts.push([Number(b.latitude), Number(b.longitude)]);
     });
     inst.surveys.forEach((s) => {
-      if (Number.isFinite(s.latitude) && Number.isFinite(s.longitude)) pts.push([s.latitude, s.longitude]);
+      if (isValidGeoPoint(s.latitude, s.longitude)) pts.push([Number(s.latitude), Number(s.longitude)]);
     });
     if (pts.length === 1) {
       inst.map.setView(pts[0], 14, { animate: true });
@@ -674,9 +691,7 @@ window.GisMap = (() => {
     const el = document.getElementById(containerId);
     if (!el) return;
 
-    const valid = (boreholes || []).filter(
-      (b) => Number.isFinite(Number(b.latitude)) && Number.isFinite(Number(b.longitude))
-    );
+    const valid = (boreholes || []).filter((b) => isValidGeoPoint(b.latitude, b.longitude));
 
     if (!hasLeaflet()) {
       window.Charts?.renderTanzaniaBoreholeMap(el, valid, options.onSelect);
@@ -693,22 +708,24 @@ window.GisMap = (() => {
     valid.forEach((b) => {
       const lat = Number(b.latitude);
       const lon = Number(b.longitude);
-      const isSelected = inst.selectedId === b.boreholeId;
+      const key = b.recordKey || b.boreholeId;
+      const isSelected = inst.selectedId === key;
       const marker = L.marker([lat, lon], {
-        icon: createBoreholeIcon(b.status, isSelected),
-        title: `${b.boreholeId} — ${b.name}`,
+        icon: createBoreholeIcon(b.status, isSelected, b.surveyType),
+        title: `${b.boreholeId}${b.surveyType ? ` (${b.surveyType})` : ''} — ${b.name || ''}`,
         zIndexOffset: isSelected ? 400 : 0,
       });
 
-      const bhPhotos = options.photosByBorehole?.get?.(b.boreholeId) || b.photos || [];
-      marker.bindPopup(buildBoreholePopupHtml(b, bhPhotos), { maxWidth: 290, className: 'gis-leaflet-popup' });
+      const bhPhotos = (Array.isArray(b.photos) && b.photos.length ? b.photos : options.photosByBorehole?.get?.(b.boreholeId)) || [];
+      const popupHtml = b.surveyObj ? buildSurveyPopupHtml({ ...b.surveyObj, photos: bhPhotos }) : buildBoreholePopupHtml(b, bhPhotos);
+      marker.bindPopup(popupHtml, { maxWidth: 290, className: 'gis-leaflet-popup' });
       marker.on('click', () => {
-        selectBorehole(containerId, b.boreholeId, { fly: false, openPopup: false });
+        selectBorehole(containerId, key, { fly: false, openPopup: false });
         if (options.onSelect) options.onSelect(b);
       });
 
       marker.addTo(inst.boreholeLayer);
-      inst.markersById.set(b.boreholeId, { marker, data: b });
+      inst.markersById.set(key, { marker, data: b });
     });
 
     if (options.fit !== false) {
@@ -723,9 +740,7 @@ window.GisMap = (() => {
     if (!inst || inst.offline) return;
 
     inst.surveyLayer.clearLayers();
-    const valid = (surveys || []).filter(
-      (s) => Number.isFinite(Number(s.latitude)) && Number.isFinite(Number(s.longitude))
-    );
+    const valid = (surveys || []).filter((s) => isValidGeoPoint(s.latitude, s.longitude));
     inst.surveysVisible = options.visible !== false;
     inst.surveys = options.visible === false ? [] : valid;
 
@@ -752,7 +767,7 @@ window.GisMap = (() => {
 
     if (inst.selectedId && inst.markersById.has(inst.selectedId)) {
       const prev = inst.markersById.get(inst.selectedId);
-      prev.marker.setIcon(createBoreholeIcon(prev.data.status, false));
+      prev.marker.setIcon(createBoreholeIcon(prev.data.status, false, prev.data.surveyType));
       prev.marker.setZIndexOffset(0);
     }
 
@@ -760,7 +775,7 @@ window.GisMap = (() => {
     const target = inst.markersById.get(boreholeId);
     if (!target) return;
 
-    target.marker.setIcon(createBoreholeIcon(target.data.status, true));
+    target.marker.setIcon(createBoreholeIcon(target.data.status, true, target.data.surveyType));
     target.marker.setZIndexOffset(500);
 
     if (opts.fly !== false) {

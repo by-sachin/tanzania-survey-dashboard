@@ -1255,9 +1255,9 @@
             <div class="map-card-header">
               <div class="status-pills" id="bh-status-filters">
                 <button type="button" class="status-pill-btn active" data-bh-status="">All <span class="count" id="bh-count-all">0</span></button>
-                <button type="button" class="status-pill-btn" data-bh-status="Active"><span class="map-legend-dot active"></span>Active <span class="count" id="bh-count-active">0</span></button>
-                <button type="button" class="status-pill-btn" data-bh-status="Needs Repair"><span class="map-legend-dot repair"></span>Repair <span class="count" id="bh-count-repair">0</span></button>
-                <button type="button" class="status-pill-btn" data-bh-status="Inactive"><span class="map-legend-dot inactive"></span>Inactive <span class="count" id="bh-count-inactive">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="RECCE"><span class="map-legend-dot" style="background:#0f766e;"></span>Recce <span class="count" id="bh-count-recce">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="BASELINE"><span class="map-legend-dot" style="background:#2563eb;"></span>Baseline <span class="count" id="bh-count-baseline">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="REHAB"><span class="map-legend-dot" style="background:#7c3aed;"></span>Rehab <span class="count" id="bh-count-rehab">0</span></button>
               </div>
               <div class="map-toolbar">
                 <div class="segmented" data-basemap-group="borehole-map">
@@ -1315,10 +1315,12 @@
                 <tr>
                   <th>Photo</th>
                   <th>Borehole ID</th>
-                  <th>Name</th>
+                  <th>Type</th>
+                  <th>Village / Name</th>
                   <th>Region</th>
                   <th>District</th>
                   <th>Local Council</th>
+                  <th>Surveyor</th>
                   <th>Latitude</th>
                   <th>Longitude</th>
                   <th>Status</th>
@@ -1974,7 +1976,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
-  <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261231u"></script>
+  <script defer src="map.js?v=20261231a"></script>
+  <script defer src="app.js?v=20261231v"></script>
 </body>
 </html>
