@@ -5309,13 +5309,13 @@ function openTeamMemberModal(existing = null) {
       <div class="field">
         <span>Allowed Modules (Tasks)</span>
         <div class="checkbox-row">
-          ${['All Modules', 'Recce', 'Baseline', 'Rehab', 'New Borehole'].map((mod) => `
+          ${['All Modules', 'Recce', 'Baseline', 'Rehab', 'New Borehole', 'WASH', 'Chlorination', 'LSC', 'Water Testing'].map((mod) => `
             <label class="checkbox-pill">
               <input type="checkbox" name="tm-mod" value="${mod}" ${currentMods.has(mod) ? 'checked' : ''} />
               ${mod}
             </label>`).join('')}
         </div>
-        <div class="muted small" style="margin-top:4px;">Uncheck <strong>All Modules</strong> to restrict this member to specific tasks. Unchecked tasks (e.g. Rehab) will be locked in the mobile app.</div>
+        <div class="muted small" style="margin-top:4px;">Uncheck <strong>All Modules</strong> to restrict this member to specific tasks. Unchecked tasks (e.g. Rehab, WASH, Chlorination, LSC, Water Testing) will be locked in the mobile app.</div>
       </div>
       ${isEdit ? `
       <label class="checkbox-pill" style="margin-bottom:14px;">
