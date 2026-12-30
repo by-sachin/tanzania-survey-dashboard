@@ -212,6 +212,32 @@
           <span class="nav-label">Field Attendance</span>
         </button>
 
+        <div class="nav-divider">Modules</div>
+        <button class="nav-item" data-section="wash" title="WASH">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+          </svg>
+          <span class="nav-label">WASH</span>
+        </button>
+        <button class="nav-item" data-section="chlorination" title="Chlorination">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 2v7.31L4.5 19a2 2 0 0 0 1.75 3h11.5a2 2 0 0 0 1.75-3L14 9.31V2" /><line x1="8.5" y1="2" x2="15.5" y2="2" /><line x1="7" y1="15" x2="17" y2="15" />
+          </svg>
+          <span class="nav-label">Chlorination</span>
+        </button>
+        <button class="nav-item" data-section="lsc" title="LSC">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><line x1="9" y1="12" x2="15" y2="12" /><line x1="9" y1="16" x2="13" y2="16" />
+          </svg>
+          <span class="nav-label">LSC</span>
+        </button>
+        <button class="nav-item" data-section="water-testing" title="Water Testing">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2" /><path d="M8.5 2h7" /><path d="M9.5 14h5" />
+          </svg>
+          <span class="nav-label">Water Testing</span>
+        </button>
+
         <div class="nav-divider">Administration</div>
         <button class="nav-item" data-section="analytics" title="Graphs &amp; Statistics">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -1797,6 +1823,58 @@
           </div>
         </div>
       </section>
+      <!-- SECTION: WASH MODULE -->
+      <section id="section-wash" class="section-panel hidden">
+        <div class="card" style="padding:36px 28px;text-align:center;border-top:4px solid #0284c7;">
+          <div style="width:56px;height:56px;border-radius:16px;background:#e0f2fe;color:#0284c7;display:inline-flex;align-items:center;justify-content:center;margin-bottom:14px;">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+            </svg>
+          </div>
+          <h3 style="margin:0 0 6px;color:#0f172a;">WASH Module</h3>
+          <p class="muted small" style="margin:0 auto;max-width:440px;">Module workspace is ready. Forms, field submissions, and reports will appear here once configured.</p>
+        </div>
+      </section>
+
+      <!-- SECTION: CHLORINATION MODULE -->
+      <section id="section-chlorination" class="section-panel hidden">
+        <div class="card" style="padding:36px 28px;text-align:center;border-top:4px solid #059669;">
+          <div style="width:56px;height:56px;border-radius:16px;background:#ecfdf5;color:#059669;display:inline-flex;align-items:center;justify-content:center;margin-bottom:14px;">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 2v7.31L4.5 19a2 2 0 0 0 1.75 3h11.5a2 2 0 0 0 1.75-3L14 9.31V2" /><line x1="8.5" y1="2" x2="15.5" y2="2" /><line x1="7" y1="15" x2="17" y2="15" />
+            </svg>
+          </div>
+          <h3 style="margin:0 0 6px;color:#0f172a;">Chlorination Module</h3>
+          <p class="muted small" style="margin:0 auto;max-width:440px;">Module workspace is ready. Forms, dosing logs, and field submissions will appear here once configured.</p>
+        </div>
+      </section>
+
+      <!-- SECTION: LSC MODULE -->
+      <section id="section-lsc" class="section-panel hidden">
+        <div class="card" style="padding:36px 28px;text-align:center;border-top:4px solid #d97706;">
+          <div style="width:56px;height:56px;border-radius:16px;background:#fef3c7;color:#d97706;display:inline-flex;align-items:center;justify-content:center;margin-bottom:14px;">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><line x1="9" y1="12" x2="15" y2="12" /><line x1="9" y1="16" x2="13" y2="16" />
+            </svg>
+          </div>
+          <h3 style="margin:0 0 6px;color:#0f172a;">LSC Module</h3>
+          <p class="muted small" style="margin:0 auto;max-width:440px;">Module workspace is ready. Forms, records, and reports will appear here once configured.</p>
+        </div>
+      </section>
+
+      <!-- SECTION: WATER TESTING MODULE -->
+      <section id="section-water-testing" class="section-panel hidden">
+        <div class="card" style="padding:36px 28px;text-align:center;border-top:4px solid #4f46e5;">
+          <div style="width:56px;height:56px;border-radius:16px;background:#eef2ff;color:#4f46e5;display:inline-flex;align-items:center;justify-content:center;margin-bottom:14px;">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2" /><path d="M8.5 2h7" /><path d="M9.5 14h5" />
+            </svg>
+          </div>
+          <h3 style="margin:0 0 6px;color:#0f172a;">Water Testing Module</h3>
+          <p class="muted small" style="margin:0 auto;max-width:440px;">Module workspace is ready. Lab parameters, water quality results, and reports will appear here once configured.</p>
+        </div>
+      </section>
+
       <footer class="app-footer">
         <div class="app-footer-left">
           <img src="assets/oyu_green_logo_light.png" alt="OYU Green" class="footer-oyu-img" />
@@ -1878,6 +1956,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261231o"></script>
+  <script defer src="app.js?v=20261231p"></script>
 </body>
 </html>
