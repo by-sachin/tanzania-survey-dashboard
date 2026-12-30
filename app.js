@@ -807,6 +807,7 @@ const SECTION_META = {
   chlorination: ['Chlorination', 'Chlorination dosing and water treatment module workspace.', 'Chlorination'],
   lsc: ['LSC', 'LSC module workspace and submissions.', 'LSC'],
   'water-testing': ['Water Testing', 'Water quality testing results and module workspace.', 'Water Testing'],
+  grievance: ['Grievance', 'Community grievance tracking, resolution status, and field reports.', 'Grievance'],
   'form-builder': ['Form Builder', 'Manage versioned Recce, Baseline, and Rehab schemas with conditional logic.', 'Form Builder'],
   admins: ['Admin Control', 'Create and manage dashboard administrator accounts and access status.', 'Admin Control'],
   notifications: ['Send Mobile Notification', 'Broadcast a notification to mobile field apps or selected users.', 'Notifications'],
