@@ -455,9 +455,11 @@ async function initApp() {
   if (state.section === 'overview' && state.lastOverviewData) {
     renderOverviewData(state.lastOverviewData);
   }
+  const initialSection = resolveInitialSection();
+  state.section = initialSection;
   await Promise.all([
     loadReferenceData().catch(() => {}),
-    switchSection(state.section).catch(() => {}),
+    switchSection(initialSection, { replace: true }).catch(() => {}),
     loadNotifications(true).catch(() => {}),
     checkAdminBroadcasts().catch(() => {}),
   ]);
@@ -861,7 +863,30 @@ const SECTION_META = {
 
 let _auditRefreshTimer = null;
 
-async function switchSection(section) {
+function resolveInitialSection() {
+  const hashSec = String(window.location.hash || '').replace(/^#/, '').trim();
+  if (hashSec && SECTION_META[hashSec]) return hashSec;
+  try {
+    const saved = String(sessionStorage.getItem('tz_active_section') || '').trim();
+    if (saved && SECTION_META[saved]) return saved;
+  } catch {}
+  return 'home';
+}
+
+window.addEventListener('popstate', (ev) => {
+  if (!state.token) return;
+  const raw = String(ev.state?.section || window.location.hash.replace(/^#/, '') || '').trim();
+  if (raw === 'survey-detail' || raw === 'survey-edit') {
+    const fallback = ev.state?.returnSection || state.detailReturnSection || 'surveys';
+    switchSection(SECTION_META[fallback] ? fallback : 'surveys', { fromPopState: true }).catch(() => {});
+    return;
+  }
+  const target = SECTION_META[raw] ? raw : 'home';
+  switchSection(target, { fromPopState: true }).catch(() => {});
+});
+
+async function switchSection(section, opts = {}) {
+  if (!SECTION_META[section]) section = 'home';
   if (section !== 'audit-logs' && _auditRefreshTimer) {
     clearInterval(_auditRefreshTimer);
     _auditRefreshTimer = null;
@@ -870,6 +895,17 @@ async function switchSection(section) {
   }
   state.section = section;
   state.activeSurveyDetail = null;
+  try { sessionStorage.setItem('tz_active_section', section); } catch {}
+  if (!opts.fromPopState) {
+    const targetHash = `#${section}`;
+    try {
+      if (opts.replace) {
+        history.replaceState({ section }, '', targetHash);
+      } else if (window.location.hash !== targetHash || history.state?.section !== section) {
+        history.pushState({ section }, '', targetHash);
+      }
+    } catch {}
+  }
   document.querySelectorAll('.section-panel').forEach((el) => el.classList.add('hidden'));
   document.getElementById(`section-${section}`).classList.remove('hidden');
   document.querySelectorAll('#main-nav .nav-item').forEach((btn) => {
@@ -3030,6 +3066,11 @@ async function openSurveyDetail(s, preserveSection = false) {
   }
   state.activeSurveyDetail = s;
   if (!preserveSection) state.activeSurveySectionKey = null;
+  try {
+    if (history.state?.section !== 'survey-detail') {
+      history.pushState({ section: 'survey-detail', returnSection: state.detailReturnSection || 'surveys' }, '', '#survey-detail');
+    }
+  } catch {}
 
   document.querySelectorAll('.section-panel').forEach((el) => el.classList.add('hidden'));
   document.getElementById('section-survey-detail')?.classList.remove('hidden');
@@ -3150,6 +3191,11 @@ async function openEditSurveyModal(s, reopenDetail = false) {
   // Hide topbar & other panels; show full-page editor section
   const host = document.getElementById('section-survey-edit');
   if (!host) return;
+  try {
+    if (history.state?.section !== 'survey-edit') {
+      history.pushState({ section: 'survey-edit', returnSection: state.detailReturnSection || state.section || 'surveys' }, '', '#survey-edit');
+    }
+  } catch {}
   document.querySelectorAll('.section-panel').forEach((el) => el.classList.add('hidden'));
   document.querySelector('header.topbar')?.classList.add('hidden');
   host.classList.remove('hidden');
