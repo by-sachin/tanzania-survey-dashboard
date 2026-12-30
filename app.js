@@ -2271,7 +2271,7 @@ async function loadFormSchemaForSurvey(s) {
     ? 'data/forms/baseline_v2.json?v=20261230v15'
     : type === 'REHAB'
       ? 'data/forms/rehab_v1.json?v=20261230v2'
-      : 'data/forms/recce_v2.json?v=20261228v5';
+      : 'data/forms/recce_v2.json?v=20261231v6';
   try {
     const r = await fetch(staticPath, { cache: 'no-store' });
     if (r.ok) {
