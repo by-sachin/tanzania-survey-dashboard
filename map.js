@@ -120,19 +120,21 @@ window.GisMap = (() => {
 
   function surveyTypeColor(surveyType) {
     const t = String(surveyType || '').toUpperCase();
-    if (t === 'BASELINE') return '#2563eb';
-    if (t === 'REHAB') return '#7c3aed';
-    if (t === 'RECCE') return '#0f766e';
+    if (t === 'BASELINE') return '#facc15';
+    if (t === 'REHAB') return '#22c55e';
+    if (t === 'RECCE') return '#ef4444';
     return null;
   }
 
   function createBoreholeIcon(status, selected = false, surveyType = '') {
-    const color = surveyTypeColor(surveyType) || statusColor(status);
-    const size = selected ? 20 : 14;
+    const t = String(surveyType || '').toUpperCase();
+    const color = surveyTypeColor(t) || statusColor(status);
+    const borderCol = t === 'BASELINE' ? '#a16207' : '#ffffff';
+    const size = selected ? 22 : 15;
     const ring = selected ? `<span class="gis-marker-pulse" style="border-color:${color};"></span>` : '';
     return L.divIcon({
       className: 'gis-marker-wrap',
-      html: `${ring}<span class="gis-marker-dot${selected ? ' is-selected' : ''}" style="width:${size}px;height:${size}px;background:${color};"></span>`,
+      html: `${ring}<span class="gis-marker-dot${selected ? ' is-selected' : ''}" style="width:${size}px;height:${size}px;background:${color};border:2px solid ${borderCol};box-shadow:0 0 0 1.5px rgba(15,23,42,0.35),0 2px 6px rgba(0,0,0,0.4);"></span>`,
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
       popupAnchor: [0, -(size / 2 + 4)],
@@ -141,12 +143,13 @@ window.GisMap = (() => {
 
   function createSurveyPinIcon(surveyType) {
     const t = String(surveyType || '').toUpperCase();
-    const color = t === 'BASELINE' ? '#2563eb' : t === 'REHAB' ? '#7c3aed' : '#0f766e';
+    const color = surveyTypeColor(t) || '#ef4444';
+    const borderCol = t === 'BASELINE' ? '#a16207' : '#ffffff';
     return L.divIcon({
       className: 'gis-marker-wrap',
-      html: `<span class="gis-survey-pin" style="background:${color};"></span>`,
-      iconSize: [12, 12],
-      iconAnchor: [6, 6],
+      html: `<span class="gis-survey-pin" style="background:${color};border:2px solid ${borderCol};box-shadow:0 0 0 1px rgba(15,23,42,0.3),0 2px 5px rgba(0,0,0,0.35);"></span>`,
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
       popupAnchor: [0, -8],
     });
   }
