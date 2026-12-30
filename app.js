@@ -25,6 +25,7 @@ const state = {
   overviewSurveys: [],
   overviewShowSurveys: true,
   bhStatusFilter: '',
+  bhSelectedTypes: new Set(),
   bhSelectedId: null,
   formsHistory: [],
   surveys: [],
@@ -4467,16 +4468,27 @@ function getAllMapRecords() {
   return records;
 }
 
+function syncBhTypeFilterPills() {
+  const selected = state.bhSelectedTypes || new Set();
+  const isAll = selected.size === 0;
+  document.querySelectorAll('#bh-status-filters [data-bh-status], #bh-table-type-filters [data-bh-status]').forEach((btn) => {
+    const val = String(btn.dataset.bhStatus || '').toUpperCase();
+    btn.classList.toggle('active', val === '' ? isAll : selected.has(val));
+  });
+}
+
 function updateBoreholeCounts(records = null) {
   const all = records || getAllMapRecords();
-  const elAll = document.getElementById('bh-count-all');
-  const elRecce = document.getElementById('bh-count-recce');
-  const elBase = document.getElementById('bh-count-baseline');
-  const elRehab = document.getElementById('bh-count-rehab');
-  if (elAll) elAll.textContent = all.length;
-  if (elRecce) elRecce.textContent = all.filter((r) => r.surveyType === 'RECCE').length;
-  if (elBase) elBase.textContent = all.filter((r) => r.surveyType === 'BASELINE').length;
-  if (elRehab) elRehab.textContent = all.filter((r) => r.surveyType === 'REHAB').length;
+  const counts = {
+    all: all.length,
+    recce: all.filter((r) => r.surveyType === 'RECCE').length,
+    baseline: all.filter((r) => r.surveyType === 'BASELINE').length,
+    rehab: all.filter((r) => r.surveyType === 'REHAB').length,
+  };
+  document.querySelectorAll('[data-bh-count]').forEach((el) => {
+    const k = el.dataset.bhCount;
+    if (counts[k] !== undefined) el.textContent = counts[k];
+  });
 }
 
 function collectBoreholeMedia() {
@@ -4635,10 +4647,11 @@ async function loadBoreholes() {
   updateBoreholeCounts(allRecords);
 
   const q = document.getElementById('bh-search').value.trim().toLowerCase();
-  const typeFilter = String(state.bhStatusFilter || '').toUpperCase();
+  const selectedTypes = state.bhSelectedTypes || new Set();
+  syncBhTypeFilterPills();
 
   const filtered = allRecords.filter((b) => {
-    if (typeFilter && b.surveyType !== typeFilter) return false;
+    if (selectedTypes.size > 0 && !selectedTypes.has(b.surveyType)) return false;
     if (!q) return true;
     return [
       b.boreholeId, b.surveyId, b.surveyType, b.name,
@@ -5804,13 +5817,24 @@ document.getElementById('ov-toggle-surveys')?.addEventListener('click', (e) => {
   });
 });
 
-// Borehole status filter pills
-document.querySelectorAll('#bh-status-filters [data-bh-status]').forEach((btn) => {
+// Borehole & GIS Map multi-select type filter pills (synced between map header and table header)
+document.querySelectorAll('#bh-status-filters [data-bh-status], #bh-table-type-filters [data-bh-status]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    state.bhStatusFilter = btn.dataset.bhStatus;
-    document.querySelectorAll('#bh-status-filters [data-bh-status]').forEach((b) => {
-      b.classList.toggle('active', b === btn);
-    });
+    const val = String(btn.dataset.bhStatus || '').toUpperCase();
+    if (!state.bhSelectedTypes) state.bhSelectedTypes = new Set();
+    if (!val) {
+      state.bhSelectedTypes.clear();
+    } else if (state.bhSelectedTypes.has(val)) {
+      state.bhSelectedTypes.delete(val);
+    } else {
+      state.bhSelectedTypes.add(val);
+      // If all 3 types are selected manually, normalize to "All" so unregistered boreholes also show.
+      if (state.bhSelectedTypes.size === 3) {
+        state.bhSelectedTypes.clear();
+      }
+    }
+    state.bhStatusFilter = [...state.bhSelectedTypes].join(',');
+    syncBhTypeFilterPills();
     loadBoreholes();
   });
 });

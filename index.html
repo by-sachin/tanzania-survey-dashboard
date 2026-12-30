@@ -1254,10 +1254,10 @@
         <div id="borehole-map-card" class="card map-card" style="margin-bottom:16px;">
             <div class="map-card-header">
               <div class="status-pills" id="bh-status-filters">
-                <button type="button" class="status-pill-btn active" data-bh-status="">All <span class="count" id="bh-count-all">0</span></button>
-                <button type="button" class="status-pill-btn" data-bh-status="RECCE"><span class="map-legend-dot" style="background:#0f766e;"></span>Recce <span class="count" id="bh-count-recce">0</span></button>
-                <button type="button" class="status-pill-btn" data-bh-status="BASELINE"><span class="map-legend-dot" style="background:#2563eb;"></span>Baseline <span class="count" id="bh-count-baseline">0</span></button>
-                <button type="button" class="status-pill-btn" data-bh-status="REHAB"><span class="map-legend-dot" style="background:#7c3aed;"></span>Rehab <span class="count" id="bh-count-rehab">0</span></button>
+                <button type="button" class="status-pill-btn active" data-bh-status="">All <span class="count" id="bh-count-all" data-bh-count="all">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="RECCE"><span class="map-legend-dot" style="background:#0f766e;"></span>Recce <span class="count" id="bh-count-recce" data-bh-count="recce">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="BASELINE"><span class="map-legend-dot" style="background:#2563eb;"></span>Baseline <span class="count" id="bh-count-baseline" data-bh-count="baseline">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="REHAB"><span class="map-legend-dot" style="background:#7c3aed;"></span>Rehab <span class="count" id="bh-count-rehab" data-bh-count="rehab">0</span></button>
               </div>
               <div class="map-toolbar">
                 <div class="segmented" data-basemap-group="borehole-map">
@@ -1302,12 +1302,20 @@
         <div id="borehole-selected-card" class="card bh-detail-card hidden" style="margin-bottom:16px;"></div>
 
         <div class="card table-card">
-          <div class="card-header">
+          <div class="card-header" style="flex-wrap:wrap;gap:12px;">
             <div>
               <h3>Borehole Dataset</h3>
-              <div class="card-header-sub">Click any row to locate, inspect details, and view borehole photos</div>
+              <div class="card-header-sub">Select one or more types (Recce, Baseline, Rehab) or click any row to inspect</div>
             </div>
-            <input type="search" id="bh-search" placeholder="Search ID, name, region, district..." style="width:280px;max-width:100%;" />
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:flex-end;">
+              <div class="status-pills" id="bh-table-type-filters">
+                <button type="button" class="status-pill-btn active" data-bh-status="">All <span class="count" data-bh-count="all">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="RECCE"><span class="map-legend-dot" style="background:#0f766e;"></span>Recce <span class="count" data-bh-count="recce">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="BASELINE"><span class="map-legend-dot" style="background:#2563eb;"></span>Baseline <span class="count" data-bh-count="baseline">0</span></button>
+                <button type="button" class="status-pill-btn" data-bh-status="REHAB"><span class="map-legend-dot" style="background:#7c3aed;"></span>Rehab <span class="count" data-bh-count="rehab">0</span></button>
+              </div>
+              <input type="search" id="bh-search" placeholder="Search ID, name, region, district..." style="width:260px;max-width:100%;" />
+            </div>
           </div>
           <div class="table-wrap">
             <table id="boreholes-table">
@@ -1977,6 +1985,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261231a"></script>
-  <script defer src="app.js?v=20261231v"></script>
+  <script defer src="app.js?v=20261231w"></script>
 </body>
 </html>
