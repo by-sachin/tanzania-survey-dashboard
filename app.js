@@ -1008,7 +1008,7 @@ function renderHomeData(data, publicStats) {
   hmAnimateNumber(document.getElementById('hm-hero-boreholes'), boreholes);
   hmAnimateNumber(document.getElementById('hm-hero-rehab'), rehab);
 
-  hmAnimateNumber(document.getElementById('hm-stat-boreholes'), boreholes);
+  hmAnimateNumber(document.getElementById('hm-stat-boreholes'), recce);
   hmAnimateNumber(document.getElementById('hm-stat-baseline'), baseline);
   hmAnimateNumber(document.getElementById('hm-stat-rehab'), rehab);
   hmAnimateNumber(document.getElementById('hm-stat-households'), households);
