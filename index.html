@@ -125,12 +125,12 @@
         <form id="login-form" autocomplete="off">
           <label class="field">
             <span>Email or Username</span>
-            <input id="login-username" type="text" autocomplete="username" placeholder="name@oyugreen.com" required />
+            <input id="login-username" name="aqwa_login_user" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="name@oyugreen.com" required />
           </label>
           <label class="field">
             <span>Password</span>
             <span class="lg-pass-wrap">
-              <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+              <input id="login-password" name="aqwa_login_pass" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" readonly placeholder="Enter your password" required />
               <button type="button" id="login-toggle-pass" class="lg-pass-toggle" aria-label="Show password" title="Show password">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
@@ -1941,7 +1941,7 @@
         </p>
         <label class="field">
           <span>Dashboard Password</span>
-          <input id="fb-unlock-password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+          <input id="fb-unlock-password" name="aqwa_unlock_pass" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" readonly placeholder="Enter your password" required />
         </label>
         <div id="fb-unlock-error" class="small" style="color:#b91c1c;min-height:18px;margin-top:6px;"></div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
@@ -1956,6 +1956,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="charts.js?v=20261228d"></script>
   <script defer src="map.js?v=20261228e"></script>
-  <script defer src="app.js?v=20261231q"></script>
+  <script defer src="app.js?v=20261231r"></script>
 </body>
 </html>

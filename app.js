@@ -275,7 +275,18 @@ async function loadLoginStats() {
 
 // Interactive login UX: password visibility toggle + subtle parallax orbs
 (function bindLoginInteractiveUi() {
+  const unlockNoAutofill = (el) => {
+    if (!el) return;
+    const clearRo = () => el.removeAttribute('readonly');
+    el.addEventListener('pointerdown', clearRo, { passive: true });
+    el.addEventListener('touchstart', clearRo, { passive: true });
+    el.addEventListener('focus', clearRo, { passive: true });
+    el.addEventListener('keydown', clearRo, { passive: true });
+  };
   const passInput = document.getElementById('login-password');
+  unlockNoAutofill(passInput);
+  unlockNoAutofill(document.getElementById('fb-unlock-password'));
+  document.getElementById('login-username')?.addEventListener('input', () => passInput?.removeAttribute('readonly'), { once: true });
   const toggleBtn = document.getElementById('login-toggle-pass');
   if (toggleBtn && passInput) {
     toggleBtn.addEventListener('click', () => {
